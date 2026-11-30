@@ -40,6 +40,28 @@ contexts contain less irrelevant text or produce better LLM answers.
 The [research results](#research-at-a-glance) explain the comparisons and
 their limits.
 
+## Where Isthmus is intended to help
+
+Isthmus is designed for questions where a relevant passage may need nearby
+definitions, conditions, exceptions or table context to be understood:
+
+- **Contracts and policies:** connect a rule with surrounding qualifications.
+- **Financial reports and regulations:** keep related clauses, figures and
+  their context together.
+- **Technical support and research documents:** bring neighboring explanations
+  or procedures into the evidence package rather than relying on one hit.
+- **Long-form FAQs:** retrieve an answer that spans more than one chunk.
+
+These are intended use cases, not guarantees. The clearest targeted gains so
+far are from tests where the correct document was already known. Support notes
+and health FAQs are only proxies; actual technical manuals and clinical
+guidelines have not been tested.
+
+**Isthmus is not meant to win every RAG task.** If one chunk answers the
+question, a simpler retriever may be faster and use fewer tokens. Broad
+cross-document discovery is also a current weakness: in several tests
+Isthmus missed documents that hybrid retrieval found.
+
 ## Research at a glance
 
 I evaluated the hypothesis in two stages:
