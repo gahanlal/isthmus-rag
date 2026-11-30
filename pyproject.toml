@@ -24,7 +24,14 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
 ui = ["streamlit>=1.35"]
-evaluation = ["datasets>=3.0", "huggingface-hub>=0.16.4"]
+evaluation = [
+    "datasets>=2.19,<3",
+    "huggingface-hub>=0.25,<1.0",
+    "pyarrow>=14",
+    "tiktoken>=0.7",
+    "torch>=2.0",
+    "transformers>=4.32,<5",
+]
 
 [project.scripts]
 isthmus-demo = "isthmus.demo:main"

@@ -1,5 +1,6 @@
 .env
 .venv/
+.venv-evaluation/
 __pycache__/
 .pytest_cache/
 *.py[cod]
@@ -7,3 +8,5 @@ __pycache__/
 dist/
 build/
 *.db
+data/benchmarks/
+evaluation/results/*.sqlite*

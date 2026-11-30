@@ -20,6 +20,7 @@ from isthmus.embeddings import (
     normalize_vector,
     normalized_cosine_similarity,
 )
+from isthmus.hybrid import BM25HybridSearch
 from isthmus.models import (
     Chunk,
     Document,
@@ -30,7 +31,7 @@ from isthmus.models import (
 
 
 class InMemoryIndex:
-    """Small vector index used by the local POC and unit tests."""
+    """Small lexical/vector index used by the local POC and unit tests."""
 
     def __init__(self, embedding_provider: EmbeddingProvider) -> None:
         """Initialize the in-memory document, chunk, relationship, and sector stores."""
@@ -40,6 +41,8 @@ class InMemoryIndex:
         self.relationships: list[Relationship] = []
         self.sectors: set[str] = set()
         self.version = 0
+        self._hybrid_index: BM25HybridSearch | None = None
+        self._hybrid_index_version = -1
 
     def add_document(
         self,
@@ -133,6 +136,49 @@ class InMemoryIndex:
         return tuple(
             SearchHit(chunk=chunk, similarity=score, rank=rank)
             for rank, (score, chunk) in enumerate(ranked, start=1)
+        )
+
+    def search_hybrid(
+        self,
+        query: str,
+        limit: int = 30,
+        *,
+        query_vector: tuple[float, ...] | None = None,
+        dense_hits: Iterable[SearchHit] | None = None,
+    ) -> tuple[SearchHit, ...]:
+        """Fuse BM25 and vector candidates while retaining semantic scores."""
+        if limit <= 0 or not self.chunks:
+            return ()
+        if query_vector is None:
+            query_vector = self.embed_query(query)
+        vector_hits = (
+            tuple(dense_hits)
+            if dense_hits is not None
+            else self.search_by_vector(query_vector, limit)
+        )
+        if (
+            self._hybrid_index is None
+            or self._hybrid_index_version != self.version
+        ):
+            self._hybrid_index = BM25HybridSearch(self.chunks.values())
+            self._hybrid_index_version = self.version
+        ranked = self._hybrid_index.rank_scored(query, vector_hits, limit)
+        if not ranked:
+            return ()
+        dense_scores = {hit.chunk.id: hit.similarity for hit in vector_hits}
+        rank_denominator = max(1, limit - 1)
+        return tuple(
+            SearchHit(
+                chunk=chunk,
+                similarity=(
+                    dense_scores[chunk.id]
+                    if chunk.id in dense_scores
+                    else self.similarity_to_vector(query_vector, chunk)
+                ),
+                rank=rank,
+                retrieval_score=1.0 - (rank - 1) / rank_denominator,
+            )
+            for rank, (chunk, _fusion_score) in enumerate(ranked, start=1)
         )
 
     def similarity(self, query: str, chunk: Chunk) -> float:

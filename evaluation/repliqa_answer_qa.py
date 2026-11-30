@@ -7,10 +7,12 @@ import csv
 
 from collections import Counter, defaultdict
 from dataclasses import replace
+from datetime import date
 import hashlib
 import json
 import os
 from pathlib import Path
+import random
 import re
 import statistics
 import time
@@ -20,9 +22,14 @@ from huggingface_hub import HfApi
 from openai import OpenAIError
 
 from evaluation.docugami_answer_qa import _generate_qa_answer, _judge_answers
-from evaluation.docugami_benchmark import TokenAwareMiniLM, match_context_words_many
+from evaluation.docugami_benchmark import (
+    TokenAwareMiniLM,
+    TokenAwareOpenAIEmbeddingProvider,
+    TransformersMiniLM,
+    match_context_words_many,
+)
 from isthmus.document_parsing import parse_document_bytes
-from isthmus.embeddings import embed_many
+from isthmus.embeddings import EmbeddingProvider, embed_many
 from isthmus.evaluation.baselines import run_baselines
 from isthmus.generation import OpenAIAnswerProvider
 from isthmus.index import SQLiteIndex
@@ -40,12 +47,25 @@ BASELINE_NAMES = {
     "adaptive_graph": "C: adaptive graph",
     "sector_graph": "D: sector + graph",
     "fixed_target": "E: document reranking",
+    "hybrid": "F: hybrid BM25 + vector",
+    "single_seed_graph": "G: single-seed BFS",
+    "multi_seed_without_qualifies": "H: multi-seed BFS without QUALIFIES",
 }
-QA_ARMS = ("top_k", "adaptive_graph", "fixed_target", "marginal_coverage")
+QA_ARMS = (
+    "top_k",
+    "hybrid",
+    "adaptive_graph",
+    "fixed_target",
+    "marginal_coverage",
+)
 _TOKEN_PATTERN = re.compile(r"\w+")
 _ABSTENTION_PATTERN = re.compile(
     r"\b(?:cannot|can't|unable to|not enough|insufficient|not provided|"
     r"not specified|not stated|unanswerable|does not contain|doesn't contain|does not say)\b",
+    re.IGNORECASE,
+)
+_EXCEPTION_QUESTION_PATTERN = re.compile(
+    r"\b(?:exception|except|unless|qualif(?:y|ies|ication))\b",
     re.IGNORECASE,
 )
 
@@ -83,7 +103,7 @@ def _stable_rank(seed: int, question_id: str) -> str:
 
 
 def stratified_sample(rows: list[dict], sample_size: int, seed: int) -> list[dict]:
-    """Select a deterministic sample balanced across topic and answerability groups."""
+    """Select a deterministic sample balanced across topic, answerability, and exception wording."""
     if sample_size < 0:
         raise ValueError("Sample size must not be negative.")
     if sample_size > len(rows):
@@ -93,9 +113,14 @@ def stratified_sample(rows: list[dict], sample_size: int, seed: int) -> list[dic
     if sample_size == len(rows):
         return sorted(rows, key=lambda row: row["question_id"])
 
-    strata: dict[tuple[str, bool], list[dict]] = defaultdict(list)
+    strata: dict[tuple[str, bool, bool], list[dict]] = defaultdict(list)
     for row in rows:
-        strata[(row["document_topic"], _is_answerable(row))].append(row)
+        asks_exception = bool(
+            _EXCEPTION_QUESTION_PATTERN.search(row["question"])
+        )
+        strata[
+            (row["document_topic"], _is_answerable(row), asks_exception)
+        ].append(row)
 
     sizes = {key: len(group) for key, group in strata.items()}
     exact_quotas = {
@@ -196,7 +221,7 @@ def _prepare_document(
     split: str,
     source_id: str,
     record: dict,
-    provider: TokenAwareMiniLM,
+    provider: EmbeddingProvider,
 ) -> tuple[Document, tuple[Chunk, ...], tuple[Relationship, ...]]:
     """Parse one source document and remap its document, chunk, and relationship IDs."""
     document, chunks, relationships = parse_document_bytes(
@@ -241,7 +266,7 @@ def index_corpus(
     index: SQLiteIndex,
     split: str,
     records: dict[str, dict],
-    provider: TokenAwareMiniLM,
+    provider: EmbeddingProvider,
 ) -> dict[str, str]:
     """Index missing documents in one RepLiQA split and return source-to-index IDs."""
     expected_ids = {
@@ -256,6 +281,42 @@ def index_corpus(
         )
 
     pending = []
+    indexed_documents = 0
+    total_new_documents = len(expected_ids) - len(index.documents)
+
+    def persist_pending() -> None:
+        """Embed and persist one checkpoint group so completed vectors survive restarts."""
+        nonlocal indexed_documents
+        if not pending:
+            return
+        flat_chunks = [chunk for _, chunks, _ in pending for chunk in chunks]
+        print(
+            f"Embedding {len(flat_chunks)} chunks for {len(pending)} documents",
+            flush=True,
+        )
+        for start in range(0, len(flat_chunks), 64):
+            batch = flat_chunks[start:start + 64]
+            embeddings = embed_many(provider, [chunk.content for chunk in batch])
+            for position, embedding in enumerate(embeddings, start=start):
+                flat_chunks[position] = replace(batch[position - start], embedding=embedding)
+        embedded_by_id = {chunk.id: chunk for chunk in flat_chunks}
+        for document, chunks, relationships in pending:
+            index.add_document(
+                document,
+                tuple(embedded_by_id[chunk.id] for chunk in chunks),
+                relationships,
+            )
+            indexed_documents += 1
+            if (
+                indexed_documents % 250 == 0
+                or indexed_documents == total_new_documents
+            ):
+                print(
+                    f"Persisted {indexed_documents}/{total_new_documents} new RepLiQA documents",
+                    flush=True,
+                )
+        pending.clear()
+
     for number, (index_id, source_id) in enumerate(expected_ids.items(), start=1):
         record = records[source_id]
         if index_id in index.documents:
@@ -266,29 +327,9 @@ def index_corpus(
         pending.append(_prepare_document(split, source_id, record, provider))
         if number % 250 == 0:
             print(f"Prepared {number}/{len(records)} RepLiQA documents", flush=True)
-
-    flat_chunks = [chunk for _, chunks, _ in pending for chunk in chunks]
-    print(f"Embedding {len(flat_chunks)} RepLiQA chunks", flush=True)
-    for start in range(0, len(flat_chunks), 64):
-        batch = flat_chunks[start:start + 64]
-        embeddings = embed_many(provider, [chunk.content for chunk in batch])
-        for position, embedding in enumerate(embeddings, start=start):
-            flat_chunks[position] = replace(batch[position - start], embedding=embedding)
-        if (start + len(batch)) % 640 == 0 or start + len(batch) == len(flat_chunks):
-            print(
-                f"Embedded {start + len(batch)}/{len(flat_chunks)} RepLiQA chunks",
-                flush=True,
-            )
-
-    embedded_by_id = {chunk.id: chunk for chunk in flat_chunks}
-    for number, (document, chunks, relationships) in enumerate(pending, start=1):
-        index.add_document(
-            document,
-            tuple(embedded_by_id[chunk.id] for chunk in chunks),
-            relationships,
-        )
-        if number % 250 == 0:
-            print(f"Indexed {number}/{len(pending)} new RepLiQA documents", flush=True)
+        if len(pending) >= 25:
+            persist_pending()
+    persist_pending()
 
     if set(index.documents) != set(expected_ids):
         raise ValueError("The indexed document set does not match the selected RepLiQA split.")
@@ -299,14 +340,17 @@ def _passage_metrics(
     row: dict,
     retrieved_chunks: tuple[Chunk, ...],
     document_text: str,
+    context_chunks: tuple[Chunk, ...] | None = None,
 ) -> dict:
-    """Measure whether a valid reference passage occurs in the retrieved chunks."""
+    """Measure reference-passage overlap and its share of the complete context."""
     passage = row["long_answer"].strip()
     if not _is_answerable(row) or passage.casefold() == "na":
         return {
             "source_passage_valid": None,
             "passage_exact_hit": None,
             "passage_token_recall": None,
+            "passage_token_precision": None,
+            "passage_tokens_recovered_per_1000_context_tokens": None,
         }
 
     reference = _normalized_tokens(passage)
@@ -317,6 +361,8 @@ def _passage_metrics(
             "source_passage_valid": False,
             "passage_exact_hit": None,
             "passage_token_recall": None,
+            "passage_token_precision": None,
+            "passage_tokens_recovered_per_1000_context_tokens": None,
         }
 
     retrieved_text = " ".join(
@@ -328,14 +374,24 @@ def _passage_metrics(
     )
     retrieved = _normalized_tokens(retrieved_text)
     retrieved_counts = Counter(retrieved)
-    token_recall = sum(
+    recovered_tokens = sum(
         min(count, retrieved_counts[token])
         for token, count in Counter(reference).items()
-    ) / len(reference)
+    )
+    context = retrieved_chunks if context_chunks is None else context_chunks
+    context_tokens = _normalized_tokens(
+        " ".join(chunk.content for chunk in context)
+    )
     return {
         "source_passage_valid": True,
         "passage_exact_hit": _contains_tokens(retrieved, reference),
-        "passage_token_recall": token_recall,
+        "passage_token_recall": recovered_tokens / len(reference),
+        "passage_token_precision": (
+            recovered_tokens / len(context_tokens) if context_tokens else None
+        ),
+        "passage_tokens_recovered_per_1000_context_tokens": (
+            recovered_tokens / len(context_tokens) * 1000 if context_tokens else None
+        ),
     }
 
 
@@ -373,11 +429,144 @@ def _retrieval_summary(per_case: list[dict], arm_names: tuple[str, ...]) -> dict
             "mean_passage_token_recall_on_valid_labels": statistics.mean(
                 row["arms"][arm]["passage_token_recall"] for row in valid_passages
             ) if valid_passages else None,
+            "mean_passage_token_precision_on_valid_labels": _mean_optional(
+                row["arms"][arm].get("passage_token_precision")
+                for row in valid_passages
+            ),
+            "mean_passage_tokens_recovered_per_1000_context_tokens": _mean_optional(
+                row["arms"][arm].get(
+                    "passage_tokens_recovered_per_1000_context_tokens"
+                )
+                for row in valid_passages
+            ),
             "mean_context_words": statistics.mean(row["context_words"] for row in rows) if rows else None,
             "mean_context_documents": statistics.mean(row["context_documents"] for row in rows) if rows else None,
             "median_latency_ms": statistics.median(row["latency_ms"] for row in rows) if rows else None,
+            "mean_stage_latency_ms": {
+                stage: statistics.mean(
+                    row.get("stage_latency_ms", {})[stage]
+                    for row in rows
+                    if stage in row.get("stage_latency_ms", {})
+                )
+                for stage in dict.fromkeys(
+                    stage
+                    for row in rows
+                    for stage in row.get("stage_latency_ms", {})
+                )
+            },
         }
     return summary
+
+
+def _mean_optional(values) -> float | None:
+    """Average available numeric values or return None when none are available."""
+    available = [value for value in values if value is not None]
+    return statistics.mean(available) if available else None
+
+
+def _bootstrap_difference_summary(
+    differences: list[float],
+    seed: int,
+    arm: str,
+    metric: str,
+    replicates: int,
+) -> dict:
+    """Return a mean paired difference and deterministic percentile interval."""
+    if not differences:
+        return {
+            "paired_cases": 0,
+            "mean_difference": None,
+            "confidence_interval_95": None,
+        }
+    digest = hashlib.sha256(f"{seed}:{arm}:{metric}".encode()).digest()
+    rng = random.Random(seed + int.from_bytes(digest[:4], "big"))
+    samples = sorted(
+        statistics.mean(
+            differences[rng.randrange(len(differences))]
+            for _ in differences
+        )
+        for _ in range(replicates)
+    )
+    return {
+        "paired_cases": len(differences),
+        "mean_difference": statistics.mean(differences),
+        "confidence_interval_95": [
+            samples[int((replicates - 1) * 0.025)],
+            samples[int((replicates - 1) * 0.975)],
+        ],
+    }
+
+
+def _paired_bootstrap_differences(
+    per_case: list[dict],
+    arm_names: tuple[str, ...],
+    seed: int,
+    replicates: int,
+) -> dict:
+    """Estimate paired 95% bootstrap intervals against dense top-k."""
+    reference = "top_k"
+    metrics = (
+        "gold_document_hit",
+        "passage_token_recall",
+        "passage_token_precision",
+        "passage_tokens_recovered_per_1000_context_tokens",
+        "context_words",
+        "latency_ms",
+    )
+    report = {}
+    for arm in arm_names:
+        if arm == reference:
+            continue
+        arm_report = {}
+        for metric in metrics:
+            paired = [
+                (
+                    float(case["arms"][arm][metric]),
+                    float(case["arms"][reference][metric]),
+                )
+                for case in per_case
+                if case["arms"][arm].get(metric) is not None
+                and case["arms"][reference].get(metric) is not None
+            ]
+            arm_report[metric] = _bootstrap_difference_summary(
+                [left - right for left, right in paired],
+                seed,
+                arm,
+                metric,
+                replicates,
+            )
+        report[arm] = arm_report
+    return report
+
+
+def _paired_qa_bootstrap(
+    cases: list[dict],
+    seed: int,
+    replicates: int,
+) -> dict:
+    """Estimate paired answer-quality differences and bootstrap intervals versus top-k."""
+    reference = "top_k"
+    report = {}
+    for arm in QA_ARMS:
+        if arm == reference:
+            continue
+        arm_report = {}
+        for metric in ("correctness", "completeness", "citation_support"):
+            differences = [
+                case["judge_scores"][arm][metric]
+                - case["judge_scores"][reference][metric]
+                for case in cases
+                if case.get("judge_scores") is not None
+            ]
+            arm_report[metric] = _bootstrap_difference_summary(
+                differences,
+                seed,
+                arm,
+                metric,
+                replicates,
+            )
+        report[arm] = arm_report
+    return report
 
 
 def _correct_report_answerability(report: dict, rows: list[dict]) -> dict:
@@ -456,10 +645,73 @@ def _safe_answer_record(answer: dict) -> dict:
         if key not in ("cited_evidence",)
     }
     result["cited_evidence"] = [
-        {key: citation[key] for key in ("source_id", "document", "location")}
+        {
+            key: citation[key]
+            for key in (
+                "source_id",
+                "chunk_id",
+                "document_id",
+                "document",
+                "location",
+            )
+            if key in citation
+        }
         for citation in answer["cited_evidence"]
     ]
     return result
+
+
+def _citation_integrity(
+    answer: dict,
+    context_chunks: tuple[Chunk, ...],
+    indexed_chunks: dict[str, Chunk],
+    source_texts: dict[str, str],
+) -> dict:
+    """Verify that every cited chunk is retrieved and its text matches indexed source text."""
+    citations = answer["cited_evidence"]
+    if not citations:
+        return {
+            "citation_count": 0,
+            "all_cited_chunks_exist": None,
+            "all_cited_chunks_in_retrieved_context": None,
+            "all_cited_text_matches_retrieved_chunk": None,
+            "all_cited_text_matches_source_document": None,
+        }
+
+    retrieved_by_id = {chunk.id: chunk for chunk in context_chunks}
+    checks = []
+    for citation in citations:
+        chunk_id = citation["chunk_id"]
+        indexed_chunk = indexed_chunks.get(chunk_id)
+        retrieved_chunk = retrieved_by_id.get(chunk_id)
+        chunk_exists = indexed_chunk is not None
+        in_context = retrieved_chunk is not None
+        retrieved_text_matches = (
+            in_context and citation["content"] == retrieved_chunk.content
+        )
+        source_text_matches = False
+        if chunk_exists and in_context and indexed_chunk.document_id == citation["document_id"]:
+            cited_tokens = _normalized_tokens(citation["content"])
+            source_tokens = _normalized_tokens(
+                source_texts.get(indexed_chunk.document_id, "")
+            )
+            source_text_matches = bool(cited_tokens) and _contains_tokens(
+                source_tokens,
+                cited_tokens,
+            )
+        checks.append((
+            chunk_exists,
+            in_context,
+            retrieved_text_matches,
+            source_text_matches,
+        ))
+    return {
+        "citation_count": len(checks),
+        "all_cited_chunks_exist": all(item[0] for item in checks),
+        "all_cited_chunks_in_retrieved_context": all(item[1] for item in checks),
+        "all_cited_text_matches_retrieved_chunk": all(item[2] for item in checks),
+        "all_cited_text_matches_source_document": all(item[3] for item in checks),
+    }
 
 
 def _write_human_review_csv(
@@ -483,6 +735,12 @@ def _write_human_review_csv(
         "generated_answer",
         "citations",
         "cited_evidence",
+        "citation_integrity",
+        "input_tokens",
+        "output_tokens",
+        "retrieval_latency_ms",
+        "generation_latency_ms",
+        "end_to_end_latency_ms",
         "correctness",
         "completeness",
         "citation_support",
@@ -518,6 +776,14 @@ def _write_human_review_csv(
                     "cited_evidence": json.dumps(
                         answer["cited_evidence"], ensure_ascii=False
                     ),
+                    "citation_integrity": json.dumps(
+                        answer.get("citation_integrity"), ensure_ascii=False
+                    ),
+                    "input_tokens": (answer.get("api_usage") or {}).get("input_tokens"),
+                    "output_tokens": (answer.get("api_usage") or {}).get("output_tokens"),
+                    "retrieval_latency_ms": answer.get("retrieval_latency_ms"),
+                    "generation_latency_ms": answer.get("generation_latency_ms"),
+                    "end_to_end_latency_ms": answer.get("end_to_end_latency_ms"),
                     "correctness": scores.get("correctness"),
                     "completeness": scores.get("completeness"),
                     "citation_support": scores.get("citation_support"),
@@ -535,12 +801,14 @@ def _write_answer_progress(
     rows: list[dict],
     answer_model: str,
     judge_model: str,
+    context_mode: str = "matched",
 ) -> None:
     """Atomically persist completed cases and the current answer case."""
     payload = {
         "question_ids": [row["question_id"] for row in rows],
         "answer_model": answer_model,
         "judge_model": judge_model,
+        "context_mode": context_mode,
         "cases": cases,
         "in_progress": in_progress,
     }
@@ -561,8 +829,12 @@ def _answer_qa(
     answer_model: str,
     judge_model: str,
     progress_path: Path | None = None,
+    context_mode: str = "matched",
+    source_texts: dict[str, str] | None = None,
 ) -> tuple[list[dict], dict]:
-    """Generate size-matched answers, save progress, and judge the RepLiQA QA sample."""
+    """Generate answers for one context mode, save progress, and judge the sample."""
+    if context_mode not in ("matched", "natural"):
+        raise ValueError(f"Unknown answer context mode: {context_mode}")
     provider = OpenAIAnswerProvider(answer_model, os.getenv("ISTHMUS_ANSWER_BASE_URL") or None)
     question_ids = [row["question_id"] for row in rows]
     cases = []
@@ -573,6 +845,7 @@ def _answer_qa(
             progress["question_ids"] != question_ids
             or progress["answer_model"] != answer_model
             or progress["judge_model"] != judge_model
+            or progress.get("context_mode", "matched") != context_mode
         ):
             raise ValueError(
                 f"Answer progress at {progress_path} does not match this run."
@@ -590,15 +863,19 @@ def _answer_qa(
             continue
         bundle = answer_bundles[row["question_id"]]
         base_result = bundle["base_result"]
-        matched = match_context_words_many(
-            bundle["contexts"],
-            pipelines["fixed_target"].config.global_token_budget,
+        contexts = (
+            match_context_words_many(
+                bundle["contexts"],
+                pipelines["fixed_target"].config.global_token_budget,
+            )
+            if context_mode == "matched"
+            else bundle["contexts"]
         )
         context_words = {
-            arm: sum(chunk.token_count for chunk in chunks)
-            for arm, chunks in matched.items()
+            arm: sum(len(chunk.content.split()) for chunk in chunks)
+            for arm, chunks in contexts.items()
         }
-        if len(set(context_words.values())) != 1:
+        if context_mode == "matched" and len(set(context_words.values())) != 1:
             raise ValueError(f"QA context sizes differ for {row['question_id']}.")
         answerable = _is_answerable(row)
         if in_progress is None:
@@ -618,6 +895,7 @@ def _answer_qa(
                     rows,
                     answer_model,
                     judge_model,
+                    context_mode,
                 )
         answers = in_progress["answers"]
         for arm in QA_ARMS:
@@ -625,11 +903,33 @@ def _answer_qa(
                 continue
             arm_result = replace(
                 base_result,
-                context=matched[arm],
+                context=contexts[arm],
                 evidence_coverage={},
             )
+            provider.last_usage = None
+            provider.last_latency_ms = None
+            call_started = time.perf_counter()
             try:
                 answer = _generate_qa_answer(arm_result, index.documents, provider)
+                answer["generation_latency_ms"] = (
+                    time.perf_counter() - call_started
+                ) * 1000
+                answer["retrieval_latency_ms"] = bundle.get(
+                    "retrieval_latency_ms", {}
+                ).get(arm)
+                answer["end_to_end_latency_ms"] = (
+                    answer["generation_latency_ms"]
+                    + answer["retrieval_latency_ms"]
+                    if answer["retrieval_latency_ms"] is not None
+                    else None
+                )
+                answer["api_usage"] = provider.last_usage
+                answer["citation_integrity"] = _citation_integrity(
+                    answer,
+                    contexts[arm],
+                    index.chunks,
+                    source_texts or {},
+                )
                 if (
                     not answerable
                     and _looks_like_abstention(answer["text"])
@@ -638,12 +938,25 @@ def _answer_qa(
                     answer["citation_format_valid"] = True
                 answers[arm] = answer
             except (OpenAIError, ValueError) as error:
+                generation_latency_ms = (time.perf_counter() - call_started) * 1000
+                retrieval_latency_ms = bundle.get(
+                    "retrieval_latency_ms", {}
+                ).get(arm)
                 answers[arm] = {
                     "text": None,
                     "cited_evidence": [],
                     "citations": [],
                     "citation_format_valid": False,
                     "unknown_citations": [],
+                    "generation_latency_ms": generation_latency_ms,
+                    "retrieval_latency_ms": retrieval_latency_ms,
+                    "end_to_end_latency_ms": (
+                        generation_latency_ms + retrieval_latency_ms
+                        if retrieval_latency_ms is not None
+                        else None
+                    ),
+                    "api_usage": provider.last_usage,
+                    "citation_integrity": None,
                     "error": {
                         "type": type(error).__name__,
                         "message": str(error),
@@ -657,6 +970,7 @@ def _answer_qa(
                     rows,
                     answer_model,
                     judge_model,
+                    context_mode,
                 )
 
         order = list(QA_ARMS)
@@ -678,6 +992,8 @@ def _answer_qa(
         )
         judgment = None
         judge_error = None
+        judge_usage = None
+        judge_latency_ms = None
         if all(answer["error"] is None for answer in answers.values()):
             blinded_answers = {
                 blind_labels[arm]: {
@@ -699,7 +1015,11 @@ def _answer_qa(
                     arm: raw_judgment[blind_labels[arm]]
                     for arm in QA_ARMS
                 }
+                judge_usage = provider.last_usage
+                judge_latency_ms = provider.last_latency_ms
             except (OpenAIError, ValueError) as error:
+                judge_usage = provider.last_usage
+                judge_latency_ms = provider.last_latency_ms
                 judge_error = {
                     "type": type(error).__name__,
                     "message": str(error),
@@ -716,7 +1036,8 @@ def _answer_qa(
                 if answerable and row["long_answer"].strip().casefold() != "na"
                 else None
             ),
-            "context_words_per_arm": next(iter(context_words.values())),
+            "context_mode": context_mode,
+            "context_words_per_arm": context_words,
             "blind_labels": blind_labels,
             "answers": {
                 arm: _safe_answer_record(answers[arm])
@@ -724,6 +1045,8 @@ def _answer_qa(
             },
             "judge_scores": judgment,
             "judge_error": judge_error,
+            "judge_api_usage": judge_usage,
+            "judge_latency_ms": judge_latency_ms,
         })
         if progress_path is not None:
             _write_answer_progress(
@@ -733,6 +1056,7 @@ def _answer_qa(
                 rows,
                 answer_model,
                 judge_model,
+                context_mode,
             )
         in_progress = None
         completed_ids.add(row["question_id"])
@@ -751,6 +1075,11 @@ def _answer_qa_summary(cases: list[dict]) -> dict:
         "unanswerable_cases": sum(not case["answerable"] for case in cases),
         "arms": {},
         "pairwise_score_outcomes": {},
+        "judge_input_tokens": _sum_usage(cases, "judge_api_usage", "input_tokens"),
+        "judge_output_tokens": _sum_usage(cases, "judge_api_usage", "output_tokens"),
+        "mean_judge_latency_ms": _mean_optional(
+            case.get("judge_latency_ms") for case in cases
+        ),
     }
     for arm in QA_ARMS:
         scored = [case["judge_scores"][arm] for case in judged]
@@ -763,6 +1092,49 @@ def _answer_qa_summary(cases: list[dict]) -> dict:
             key: statistics.mean(score[key] for score in scored) if scored else None
             for key in ("correctness", "completeness", "citation_support")
         }
+        summary["arms"][arm]["mean_natural_context_words"] = _mean_optional(
+            case["context_words_per_arm"][arm]
+            for case in cases
+            if case.get("context_mode") == "natural"
+        )
+        summary["arms"][arm]["mean_context_words"] = _mean_optional(
+            case["context_words_per_arm"][arm]
+            for case in cases
+            if arm in case.get("context_words_per_arm", {})
+        )
+        summary["arms"][arm]["input_tokens"] = _sum_usage(
+            cases, ("answers", arm, "api_usage"), "input_tokens"
+        )
+        summary["arms"][arm]["output_tokens"] = _sum_usage(
+            cases, ("answers", arm, "api_usage"), "output_tokens"
+        )
+        summary["arms"][arm]["mean_generation_latency_ms"] = _mean_optional(
+            case["answers"][arm].get("generation_latency_ms")
+            for case in cases
+        )
+        summary["arms"][arm]["mean_retrieval_latency_ms"] = _mean_optional(
+            case["answers"][arm].get("retrieval_latency_ms")
+            for case in cases
+        )
+        summary["arms"][arm]["mean_end_to_end_latency_ms"] = _mean_optional(
+            case["answers"][arm].get("end_to_end_latency_ms")
+            for case in cases
+        )
+        for field in (
+            "all_cited_chunks_exist",
+            "all_cited_chunks_in_retrieved_context",
+            "all_cited_text_matches_retrieved_chunk",
+            "all_cited_text_matches_source_document",
+        ):
+            checks = [
+                case["answers"][arm]["citation_integrity"][field]
+                for case in cases
+                if case["answers"][arm].get("citation_integrity") is not None
+                and case["answers"][arm]["citation_integrity"][field] is not None
+            ]
+            summary["arms"][arm][field + "_rate"] = (
+                statistics.mean(checks) if checks else None
+            )
         summary["arms"][arm]["answer_failures"] = sum(
             case["answers"][arm]["error"] is not None for case in cases
         )
@@ -799,6 +1171,66 @@ def _answer_qa_summary(cases: list[dict]) -> dict:
     return summary
 
 
+def _sum_usage(cases: list[dict], path, field: str) -> int | None:
+    """Sum reported token usage at a nested path, or return None if unavailable."""
+    if isinstance(path, str):
+        usage_records = [
+            case.get(path) for case in cases
+        ]
+    else:
+        usage_records = []
+        for case in cases:
+            value = case
+            for key in path:
+                value = value.get(key) if isinstance(value, dict) else None
+            usage_records.append(value)
+    values = [
+        usage[field]
+        for usage in usage_records
+        if isinstance(usage, dict) and usage.get(field) is not None
+    ]
+    return sum(values) if values else None
+
+
+def _apply_cost_estimates(
+    summary: dict,
+    input_rate: float | None,
+    output_rate: float | None,
+) -> None:
+    """Estimate provider costs from reported token usage and configured rates."""
+    if input_rate is None or output_rate is None:
+        summary["estimated_judge_cost_usd"] = None
+        summary["estimated_total_api_cost_usd"] = None
+        for arm in summary["arms"].values():
+            arm["estimated_generation_cost_usd"] = None
+        return
+    generation_costs = []
+    for arm in summary["arms"].values():
+        input_tokens = arm["input_tokens"]
+        output_tokens = arm["output_tokens"]
+        cost = (
+            (input_tokens * input_rate + output_tokens * output_rate) / 1_000_000
+            if input_tokens is not None and output_tokens is not None
+            else None
+        )
+        arm["estimated_generation_cost_usd"] = cost
+        if cost is not None:
+            generation_costs.append(cost)
+    judge_input = summary["judge_input_tokens"]
+    judge_output = summary["judge_output_tokens"]
+    judge_cost = (
+        (judge_input * input_rate + judge_output * output_rate) / 1_000_000
+        if judge_input is not None and judge_output is not None
+        else None
+    )
+    summary["estimated_judge_cost_usd"] = judge_cost
+    summary["estimated_total_api_cost_usd"] = (
+        sum(generation_costs) + judge_cost
+        if judge_cost is not None and len(generation_costs) == len(summary["arms"])
+        else None
+    )
+
+
 def main() -> None:
     """Load and index a RepLiQA split, evaluate retrieval and answers, and write the report."""
     load_dotenv()
@@ -816,21 +1248,98 @@ def main() -> None:
     parser.add_argument(
         "--answer-sample-size",
         type=int,
-        default=100,
+        default=200,
         help="Number of stratified cases for LLM answer QA; 0 disables answer generation.",
     )
+    parser.add_argument(
+        "--answer-context-mode",
+        choices=("matched", "natural", "both"),
+        default="both",
+        help="Evaluate matched-word contexts, natural contexts, or both.",
+    )
+    parser.add_argument("--input-cost-per-million-tokens", type=float)
+    parser.add_argument("--output-cost-per-million-tokens", type=float)
+    parser.add_argument(
+        "--pricing-as-of",
+        help="Date for the supplied API token rates, e.g. 2026-03-01.",
+    )
     parser.add_argument("--seed", type=int, default=20261116)
+    parser.add_argument("--bootstrap-replicates", type=int, default=2000)
+    parser.add_argument("--global-top-k", type=int, default=30)
+    parser.add_argument(
+        "--retrieval-mode",
+        choices=("hybrid", "vector"),
+        default="hybrid",
+        help="Initial retrieval mode for the full Isthmus arms.",
+    )
+    parser.add_argument(
+        "--context-selection-policy",
+        choices=("marginal_gain", "marginal_gain_per_token"),
+        default="marginal_gain",
+        help="Choose by marginal coverage alone or normalize the gain by chunk tokens.",
+    )
+    parser.add_argument(
+        "--embedding-provider",
+        choices=("transformers", "openai", "onnx"),
+        default="transformers",
+        help="Embedding backend; local Transformers MiniLM is free and the default.",
+    )
+    parser.add_argument(
+        "--embedding-model",
+        default="sentence-transformers/all-MiniLM-L6-v2",
+        help="Hugging Face model ID, or an OpenAI model ID when selected.",
+    )
     parser.add_argument(
         "--execution-provider",
         choices=("cpu", "directml", "cuda"),
         default="cpu",
-        help="ONNX Runtime inference provider for MiniLM embeddings.",
+        help="ONNX Runtime inference provider when --embedding-provider=onnx.",
+    )
+    parser.add_argument(
+        "--embedding-cost-per-million-tokens",
+        type=float,
+        help="Optional dated input-token rate for the embedding API.",
     )
     parser.add_argument("--answer-model", default="gpt-4o-mini")
     parser.add_argument("--judge-model", default=os.getenv("ISTHMUS_QA_JUDGE_MODEL") or "gpt-4o-mini")
     args = parser.parse_args()
     if args.retrieval_limit < 0 or args.answer_sample_size < 0:
         parser.error("Sample sizes must not be negative.")
+    if args.global_top_k <= 0:
+        parser.error("--global-top-k must be positive.")
+    if args.bootstrap_replicates <= 0:
+        parser.error("--bootstrap-replicates must be positive.")
+    if (args.input_cost_per_million_tokens is None) != (
+        args.output_cost_per_million_tokens is None
+    ):
+        parser.error("Supply both input and output token rates, or neither.")
+    if (
+        args.input_cost_per_million_tokens is not None
+        and (
+            args.input_cost_per_million_tokens < 0
+            or args.output_cost_per_million_tokens < 0
+            or not args.pricing_as_of
+        )
+    ):
+        parser.error("Token rates must be non-negative and require --pricing-as-of.")
+    if args.embedding_cost_per_million_tokens is not None and (
+        args.embedding_cost_per_million_tokens < 0 or not args.pricing_as_of
+    ):
+        parser.error(
+            "Embedding token rates must be non-negative and require --pricing-as-of."
+        )
+    if (
+        args.embedding_cost_per_million_tokens is not None
+        and args.embedding_provider != "openai"
+    ):
+        parser.error(
+            "Embedding API cost estimates require --embedding-provider=openai."
+        )
+    if args.pricing_as_of:
+        try:
+            date.fromisoformat(args.pricing_as_of)
+        except ValueError:
+            parser.error("--pricing-as-of must use YYYY-MM-DD.")
 
     rows, dataset_revision = load_repliqa(args.split)
     records = validate_rows(rows)
@@ -855,21 +1364,35 @@ def main() -> None:
         "directml": ["DmlExecutionProvider", "CPUExecutionProvider"],
         "cuda": ["CUDAExecutionProvider", "CPUExecutionProvider"],
     }
-    preferred_providers = provider_names[args.execution_provider]
-    provider = TokenAwareMiniLM(preferred_providers=preferred_providers)
-    available_providers = provider.model.ort.get_available_providers()
-    if preferred_providers[0] not in available_providers:
-        parser.error(
-            f"Requested {preferred_providers[0]}, but available ONNX providers are "
-            f"{available_providers}."
-        )
-    provider.provider_id = f"{provider.provider_id}:{args.execution_provider}"
+    if args.embedding_provider == "openai":
+        provider = TokenAwareOpenAIEmbeddingProvider(args.embedding_model)
+        inference_providers = None
+    elif args.embedding_provider == "transformers":
+        provider = TransformersMiniLM(args.embedding_model)
+        inference_providers = None
+    else:
+        preferred_providers = provider_names[args.execution_provider]
+        provider = TokenAwareMiniLM(preferred_providers=preferred_providers)
+        available_providers = provider.model.ort.get_available_providers()
+        if preferred_providers[0] not in available_providers:
+            parser.error(
+                f"Requested {preferred_providers[0]}, but available ONNX providers are "
+                f"{available_providers}."
+            )
+        provider.provider_id = f"{provider.provider_id}:{args.execution_provider}"
+        inference_providers = provider.model.model.get_providers()
     configs = {
-        policy: PipelineConfig(document_selection_policy=policy)
+        policy: PipelineConfig(
+            document_selection_policy=policy,
+            context_selection_policy=args.context_selection_policy,
+            global_top_k=args.global_top_k,
+            retrieval_mode=args.retrieval_mode,
+        )
         for policy in ("fixed_target", "marginal_coverage")
     }
     retrieval_started = time.perf_counter()
     answer_bundles = {}
+    answer_qa_sections = {}
     per_case = []
     document_index_ids = {
         source_id: f"repliqa:{args.split}:{source_id}"
@@ -877,6 +1400,10 @@ def main() -> None:
     }
     with SQLiteIndex(provider, args.database) as index:
         document_index_ids = index_corpus(index, args.split, records, provider)
+        source_texts = {
+            document_index_ids[source_id]: record["text"]
+            for source_id, record in records.items()
+        }
         pipelines = {
             policy: Isthmus(index, config)
             for policy, config in configs.items()
@@ -901,6 +1428,9 @@ def main() -> None:
                 BASELINE_NAMES["fixed_window"],
                 BASELINE_NAMES["adaptive_graph"],
                 BASELINE_NAMES["sector_graph"],
+                BASELINE_NAMES["hybrid"],
+                BASELINE_NAMES["single_seed_graph"],
+                BASELINE_NAMES["multi_seed_without_qualifies"],
             ):
                 if tuple(
                     chunk.id for chunk in reference_policy[name].chunks
@@ -929,6 +1459,7 @@ def main() -> None:
                     row,
                     gold_chunks,
                     records[row["document_id"]]["text"],
+                    result.chunks,
                 )
                 arm_metrics[arm] = {
                     "gold_document_hit": (
@@ -940,6 +1471,7 @@ def main() -> None:
                     "context_words": sum(chunk.token_count for chunk in result.chunks),
                     "context_documents": len(result.document_ids),
                     "latency_ms": result.latency_ms,
+                    "stage_latency_ms": result.stage_latency_ms,
                 }
 
             per_case.append({
@@ -954,6 +1486,7 @@ def main() -> None:
                     arm: tuple(result.chunks)
                     for arm, result in (
                         ("top_k", arm_results["top_k"]),
+                        ("hybrid", arm_results["hybrid"]),
                         ("adaptive_graph", arm_results["adaptive_graph"]),
                         ("fixed_target", arm_results["fixed_target"]),
                         ("marginal_coverage", arm_results["marginal_coverage"]),
@@ -962,6 +1495,10 @@ def main() -> None:
                 answer_bundles[row["question_id"]] = {
                     "contexts": contexts,
                     "base_result": qa_pipeline_result,
+                    "retrieval_latency_ms": {
+                        arm: arm_results[arm].latency_ms
+                        for arm in QA_ARMS
+                    },
                 }
             if number % 100 == 0:
                 print(f"Evaluated retrieval {number}/{len(retrieval_rows)}", flush=True)
@@ -970,25 +1507,86 @@ def main() -> None:
             per_case,
             tuple(arm_results),
         )
-        answer_cases = []
-        answer_summary = {
-            "requested_cases": 0,
-            "judged_cases": 0,
-            "answerable_cases": 0,
-            "unanswerable_cases": 0,
-            "arms": {},
-            "pairwise_score_outcomes": {},
-        }
         if answer_rows:
-            answer_cases, answer_summary = _answer_qa(
-                answer_rows,
-                answer_bundles,
-                index,
-                pipelines,
-                args.answer_model,
-                args.judge_model,
-                args.report.with_suffix(".qa-progress.json"),
+            context_modes = (
+                ("matched", "natural")
+                if args.answer_context_mode == "both"
+                else (args.answer_context_mode,)
             )
+            for context_mode in context_modes:
+                progress_path = args.report.with_suffix(
+                    f".{context_mode}.qa-progress.json"
+                )
+                answer_cases, answer_summary = _answer_qa(
+                    answer_rows,
+                    answer_bundles,
+                    index,
+                    pipelines,
+                    args.answer_model,
+                    args.judge_model,
+                    progress_path,
+                    context_mode,
+                    source_texts,
+                )
+                answer_summary["paired_bootstrap_95ci_vs_top_k"] = (
+                    _paired_qa_bootstrap(
+                        answer_cases,
+                        args.seed + 1,
+                        args.bootstrap_replicates,
+                    )
+                )
+                _apply_cost_estimates(
+                    answer_summary,
+                    args.input_cost_per_million_tokens,
+                    args.output_cost_per_million_tokens,
+                )
+                human_review_path = args.report.with_suffix(
+                    ".human-review.csv"
+                    if context_mode == "matched"
+                    else ".natural-context.human-review.csv"
+                )
+                _write_human_review_csv(
+                    human_review_path,
+                    answer_cases,
+                    answer_rows,
+                    args.answer_model,
+                    args.judge_model,
+                )
+                answer_qa_sections[context_mode] = {
+                    "context_mode": context_mode,
+                    "answer_model": args.answer_model,
+                    "judge_model": args.judge_model,
+                    "human_review_file": str(human_review_path),
+                    "sample_seed": (
+                        args.seed + 1
+                        if 0 < args.answer_sample_size < len(retrieval_rows)
+                        else None
+                    ),
+                    "sample_strategy": (
+                        "Deterministic stratification by topic, answerability, and exception "
+                        "question wording (a query-text proxy, not a labeled exception class); "
+                        "when every retrieval question is used, no second QA sample is drawn."
+                    ),
+                    "context_matching": (
+                        "All five contexts are truncated to the same whitespace-word count."
+                        if context_mode == "matched"
+                        else "Each retrieval arm is evaluated at its natural context size."
+                    ),
+                    "sample_size": args.answer_sample_size,
+                    "citation_integrity_method": (
+                        "Every emitted citation is checked for an existing index chunk, "
+                        "presence in that arm's retrieved context, exact match to the "
+                        "retrieved chunk text, and contiguous token match in the source document."
+                    ),
+                    "cost_estimate_note": (
+                        "The configured token rates are applied to both answer and judge usage; "
+                        "they are valid only when both calls use the same pricing."
+                        if args.input_cost_per_million_tokens is not None
+                        else "No token rates were supplied, so estimated API costs are null."
+                    ),
+                    "summary": answer_summary,
+                    "cases": answer_cases,
+                }
 
         report = {
             "dataset": DATASET_ID,
@@ -997,15 +1595,66 @@ def main() -> None:
             "split": args.split,
             "split_recommendation": "Latest released split, as recommended by the RepLiQA dataset card.",
             "embedding_model": provider.provider_id,
-            "inference_providers": provider.model.model.get_providers(),
+            "inference_providers": inference_providers,
+            "embedding_api_usage": (
+                {
+                    "input_tokens": provider.total_input_tokens,
+                    "requests": provider.embedding_request_count,
+                    "latency_ms": round(provider.total_embedding_latency_ms, 2),
+                }
+                if args.embedding_provider == "openai"
+                else None
+            ),
+            "embedding_estimated_cost_usd": (
+                provider.total_input_tokens
+                * args.embedding_cost_per_million_tokens
+                / 1_000_000
+                if (
+                    args.embedding_provider == "openai"
+                    and args.embedding_cost_per_million_tokens is not None
+                    and provider.total_input_tokens is not None
+                )
+                else None
+            ),
+            "embedding_pricing_as_of": (
+                args.pricing_as_of
+                if args.embedding_cost_per_million_tokens is not None
+                else None
+            ),
             "retrieval_configuration": {
                 "global_top_k": configs["fixed_target"].global_top_k,
+                "retrieval_mode": configs["fixed_target"].retrieval_mode,
+                "context_selection_policy": configs[
+                    "fixed_target"
+                ].context_selection_policy,
                 "global_word_budget": configs["fixed_target"].global_token_budget,
                 "chunking": "Project text parser, 300-word maximum with the embedding model's token limit.",
                 "document_selection_policies": ["fixed_target", "marginal_coverage"],
+                "ablation_arms": {
+                    "A: top-k": "Dense vector retrieval only.",
+                    "B: fixed window": "Dense seeds plus adjacent chunks.",
+                    "C: adaptive graph": "Multi-seed BFS with QUALIFIES enabled for exception queries.",
+                    "D: sector + graph": "Sector-routed multi-seed BFS with QUALIFIES enabled.",
+                    "E: document reranking": (
+                        f"Full Isthmus with {args.retrieval_mode} retrieval and fixed-target selection."
+                    ),
+                    "F: hybrid BM25 + vector": "Hybrid retrieval only, without graph expansion.",
+                    "G: single-seed BFS": "One dense seed per document; QUALIFIES disabled.",
+                    "H: multi-seed BFS without QUALIFIES": (
+                        "All dense seeds per document; QUALIFIES disabled."
+                    ),
+                    "marginal_coverage": (
+                        f"Full Isthmus with {args.retrieval_mode} retrieval and marginal-coverage selection."
+                    ),
+                },
             },
             "retrieval_questions": len(retrieval_rows),
             "retrieval_sample_seed": args.seed if args.retrieval_limit else None,
+            "retrieval_sample_strategy": (
+                "Deterministic stratification by topic, answerability, and exception "
+                "question wording; the exception stratum is a query-text proxy."
+                if args.retrieval_limit else "Full split in question-ID order."
+            ),
             "dataset_questions": len(rows),
             "indexed_documents": len(index.documents),
             "indexed_chunks": len(index.chunks),
@@ -1022,55 +1671,82 @@ def main() -> None:
                 else None
             ),
             "retrieval_summary": retrieval_summary,
-            "answer_qa": {
-                "answer_model": args.answer_model if answer_rows else None,
-                "judge_model": args.judge_model if answer_rows else None,
-                "human_review_file": (
-                    str(args.report.with_suffix(".human-review.csv"))
-                    if answer_rows else None
+            "paired_bootstrap_95ci_vs_top_k": _paired_bootstrap_differences(
+                per_case,
+                tuple(arm_results),
+                args.seed,
+                args.bootstrap_replicates,
+            ),
+            "bootstrap_configuration": {
+                "seed": args.seed,
+                "replicates": args.bootstrap_replicates,
+                "pairing": "Same question IDs; positive differences favor the named arm.",
+            },
+            "evidence_efficiency_method": (
+                "Passage overlap uses case-folded Unicode word tokens. Recovered passage tokens "
+                "come only from retrieved chunks in the labeled source document; precision and "
+                "tokens per 1,000 context tokens use all retrieved-context word tokens. These "
+                "are lexical proxies, not semantic entailment judgments."
+            ),
+            "requirement_coverage_note": (
+                "RepLiQA does not contain requirement-level gold labels. The generic labeled-case "
+                "evaluation reports context completeness against supplied requirement chunk IDs; "
+                "pipeline-internal coverage scores are not ground truth."
+            ),
+            "retrieval_latency_method": (
+                "Per-query retrieval latency excludes one-time graph-index construction; "
+                "graph_setup_ms is reported separately in stage_latency_ms."
+            ),
+            "answer_qa": answer_qa_sections.get(
+                "matched",
+                answer_qa_sections.get(
+                    "natural",
+                    {
+                        "context_mode": None,
+                        "answer_model": None,
+                        "judge_model": None,
+                        "human_review_file": None,
+                        "sample_size": 0,
+                        "summary": _answer_qa_summary([]),
+                        "cases": [],
+                    },
                 ),
-                "sample_seed": (
-                    args.seed + 1
-                    if 0 < args.answer_sample_size < len(retrieval_rows)
-                    else None
-                ),
-                "sample_strategy": (
-                    "Deterministic stratification by document topic and answerability; "
-                    "when every retrieval question is used, no second QA sample is drawn."
-                ),
-                "context_matching": (
-                    "For each QA case, top-k, adaptive graph, fixed-target, "
-                    "and marginal-coverage contexts are truncated to the exact "
-                    "same whitespace-word count."
-                ),
-                "sample_size": args.answer_sample_size,
-                "summary": answer_summary,
-                "cases": answer_cases,
+            ),
+            "natural_context_answer_qa": answer_qa_sections.get("natural"),
+            "api_pricing": {
+                "pricing_as_of": args.pricing_as_of,
+                "input_cost_per_million_tokens_usd": args.input_cost_per_million_tokens,
+                "output_cost_per_million_tokens_usd": args.output_cost_per_million_tokens,
             },
             "total_retrieval_and_qa_seconds": time.perf_counter() - retrieval_started,
             "per_case_retrieval": per_case,
         }
-    if answer_rows:
-        _write_human_review_csv(
-            args.report.with_suffix(".human-review.csv"),
-            answer_cases,
-            answer_rows,
-            args.answer_model,
-            args.judge_model,
-        )
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(
         json.dumps(report, indent=2, ensure_ascii=False),
         encoding="utf-8",
     )
-    progress_path = args.report.with_suffix(".qa-progress.json")
-    if progress_path.exists():
-        progress_path.unlink()
+    for context_mode in ("matched", "natural"):
+        progress_path = args.report.with_suffix(
+            f".{context_mode}.qa-progress.json"
+        )
+        if progress_path.exists():
+            progress_path.unlink()
     print(json.dumps({
         "retrieval_summary": report["retrieval_summary"],
         "answer_qa_summary": report["answer_qa"]["summary"],
+        "natural_context_answer_qa_summary": (
+            report["natural_context_answer_qa"]["summary"]
+            if report["natural_context_answer_qa"] is not None
+            else None
+        ),
         "report": str(args.report),
         "human_review_file": report["answer_qa"]["human_review_file"],
+        "natural_context_human_review_file": (
+            report["natural_context_answer_qa"]["human_review_file"]
+            if report["natural_context_answer_qa"] is not None
+            else None
+        ),
     }, indent=2))
 
 

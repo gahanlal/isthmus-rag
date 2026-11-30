@@ -11,7 +11,7 @@ from typing import BinaryIO
 
 from pypdf import PdfReader
 
-from isthmus.embeddings import EmbeddingProvider, count_tokens, token_limit
+from isthmus.embeddings import EmbeddingProvider, split_to_token_limit, token_limit
 from isthmus.models import (
     Chunk,
     Document,
@@ -239,39 +239,5 @@ def _split_text(
     return tuple(
         piece
         for part in result
-        for piece in _split_to_token_limit(part, counter, maximum)
+        for piece in split_to_token_limit(part, counter, maximum)
     )
-
-
-def _split_to_token_limit(text: str, counter: Callable[[str], int], maximum: int) -> tuple[str, ...]:
-    """Split text further so each part stays within the provider token limit."""
-    result = []
-    remaining = text
-    while remaining:
-        if count_tokens(counter, remaining) <= maximum:
-            result.append(remaining)
-            break
-        ends = [match.end() for match in re.finditer(r"\S+", remaining)]
-        low, high, end = 0, len(ends) - 1, 0
-        while low <= high:
-            middle = (low + high) // 2
-            candidate = ends[middle]
-            if count_tokens(counter, remaining[:candidate]) <= maximum:
-                end = candidate
-                low = middle + 1
-            else:
-                high = middle - 1
-        if end == 0:
-            low, high = 1, ends[0]
-            while low <= high:
-                middle = (low + high) // 2
-                if count_tokens(counter, remaining[:middle]) <= maximum:
-                    end = middle
-                    low = middle + 1
-                else:
-                    high = middle - 1
-        if end == 0:
-            raise ValueError("The embedding token limit is too small to encode a character.")
-        result.append(remaining[:end].strip())
-        remaining = remaining[end:].lstrip()
-    return tuple(result)

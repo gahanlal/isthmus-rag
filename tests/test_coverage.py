@@ -117,8 +117,8 @@ def test_optional_model_planner_uses_configured_model(monkeypatch):
     assert calls[0]["model"] == "chosen-planner"
 
 
-def test_sector_selector_calls_gpt_4o_mini_with_semantic_scores(monkeypatch):
-    """Verify that sector selector calls gpt 4o mini with semantic scores."""
+def test_sector_selector_calls_gpt_4o_mini_with_retrieval_scores(monkeypatch):
+    """Verify that sector selector calls gpt 4o mini with retrieval scores."""
     from types import SimpleNamespace
     import isthmus.query as query_module
 
@@ -147,4 +147,4 @@ def test_sector_selector_calls_gpt_4o_mini_with_semantic_scores(monkeypatch):
     assert calls[0]["client_options"]["api_key"] == "test-key"
     assert calls[1]["model"] == "gpt-4o-mini"
     assert calls[1]["text"] == {"format": {"type": "json_object"}}
-    assert '"semantic_score": 0.8' in calls[1]["input"]
+    assert '"retrieval_score": 0.8' in calls[1]["input"]

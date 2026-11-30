@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import logging
 from typing import Literal
 
 from isthmus.coverage import aggregate_coverage, coverage_status, semantic_scores
-from isthmus.embeddings import embed_many, normalize_vector
+from isthmus.context import budget_neighborhoods
+from isthmus.embeddings import count_tokens, embed_many, normalize_vector, split_to_token_limit, token_limit
 from isthmus.graph import AdaptiveGraphRetriever, TraversalConfig
 from isthmus.index import InMemoryIndex
 from isthmus.models import Chunk, EvidencePackage, QueryPlan, RetrievalResult, SearchHit
@@ -34,10 +35,20 @@ class PipelineConfig:
     fallback_document_pool: int = 10
     target_documents: int = 3
     max_selected_documents: int = 5
-    document_selection_policy: Literal["fixed_target", "marginal_coverage"] = "marginal_coverage"
+    document_selection_policy: Literal[
+        "fixed_target",
+        "marginal_coverage",
+        "retrieval_rank",
+    ] = "marginal_coverage"
     minimum_marginal_coverage: float = 0.05
+    context_selection_policy: Literal[
+        "marginal_gain",
+        "marginal_gain_per_token",
+    ] = "marginal_gain"
     global_token_budget: int = 4500
     traversal: TraversalConfig = TraversalConfig()
+    retrieval_mode: Literal["hybrid", "vector"] = "hybrid"
+    long_query_strategy: Literal["error", "segment"] = "error"
 
 
 class Isthmus:
@@ -64,11 +75,24 @@ class Isthmus:
         *,
         query_vector: tuple[float, ...] | None = None,
         global_hits: tuple[SearchHit, ...] | None = None,
+        evidence_budget: int | None = None,
+        evidence_token_count: Callable[[tuple[Chunk, ...]], int] | None = None,
     ) -> RetrievalResult:
         """Plan a query, retrieve and expand candidates, select evidence, and compute coverage."""
+        if (evidence_budget is None) != (evidence_token_count is None):
+            raise ValueError("Provide both evidence_budget and evidence_token_count, or neither.")
         plan = self.query_planner.plan(text) if self.query_planner else understand_query(text)
+        if self.config.long_query_strategy not in ("error", "segment"):
+            raise ValueError(f"Unknown long-query strategy: {self.config.long_query_strategy}")
+        budget = token_limit(self.index.embedding_provider) if self.config.long_query_strategy == "segment" else None
+        if self.config.long_query_strategy == "segment" and budget is None:
+            raise ValueError("Segmented long-query handling requires a token-aware embedding provider.")
+        query_segments: tuple[tuple[float, ...], ...] = ()
         if query_vector is None:
-            query_vector = self.index.embed_query(text)
+            if budget is not None and count_tokens(budget[0], text) > budget[1]:
+                query_vector, query_segments = self._embed_segments(text, budget)
+            else:
+                query_vector = self.index.embed_query(text)
         requirement_vectors = {
             requirement.id: query_vector
             for requirement in plan.requirements
@@ -78,6 +102,14 @@ class Isthmus:
             requirement for requirement in plan.requirements
             if requirement.id not in requirement_vectors
         ]
+        long_requirements = []
+        if budget is not None:
+            long_requirements = [
+                requirement for requirement in additional
+                if count_tokens(budget[0], requirement.description) > budget[1]
+            ]
+            long_ids = {requirement.id for requirement in long_requirements}
+            additional = [requirement for requirement in additional if requirement.id not in long_ids]
         if additional:
             vectors = embed_many(
                 self.index.embedding_provider,
@@ -87,12 +119,27 @@ class Isthmus:
                 (requirement.id, normalize_vector(vector))
                 for requirement, vector in zip(additional, vectors)
             )
+        for requirement in long_requirements:
+            assert budget is not None
+            requirement_vectors[requirement.id], _ = self._embed_segments(requirement.description, budget)
         hits = global_hits
         if hits is None:
-            hits = self.index.search_by_vector(
-                query_vector,
-                limit=self.config.global_top_k,
-            )
+            dense_hits = self._fuse_segment_hits(query_segments, query_vector) if query_segments else None
+            if self.config.retrieval_mode == "hybrid":
+                if dense_hits is None:
+                    hits = self.index.search_hybrid(text, limit=self.config.global_top_k, query_vector=query_vector)
+                else:
+                    hits = self.index.search_hybrid(
+                        text, limit=self.config.global_top_k, query_vector=query_vector, dense_hits=dense_hits
+                    )
+            elif self.config.retrieval_mode == "vector":
+                hits = dense_hits if dense_hits is not None else self.index.search_by_vector(
+                    query_vector, limit=self.config.global_top_k
+                )
+            else:
+                raise ValueError(
+                    f"Unknown retrieval mode: {self.config.retrieval_mode}"
+                )
         sector_scores = score_sectors(hits)
         heuristic_sectors = select_sectors(
             sector_scores,
@@ -186,7 +233,7 @@ class Isthmus:
                 )
                 context = self._assemble_context(selected_documents, packages, plan, requirement_similarity)
                 coverage = self._coverage(plan, context, requirement_similarity)
-        return RetrievalResult(
+        result = RetrievalResult(
             query_plan=plan,
             global_hits=hits,
             sector_scores=sector_scores,
@@ -199,6 +246,56 @@ class Isthmus:
             evidence_coverage=coverage,
             expansion_order=tuple(expansion_order),
             fallback_used=fallback_used,
+        )
+        if evidence_budget is not None and evidence_token_count is not None:
+            context = budget_neighborhoods(result, evidence_budget, evidence_token_count)
+            clipped = [chunk for chunk in context if not chunk.embedding]
+            if clipped:
+                vectors = embed_many(self.index.embedding_provider, [chunk.content for chunk in clipped])
+                embeddings = {chunk.id: normalize_vector(vector) for chunk, vector in zip(clipped, vectors)}
+                context = tuple(
+                    replace(chunk, embedding=embeddings[chunk.id]) if chunk.id in embeddings else chunk
+                    for chunk in context
+                )
+                if evidence_token_count(context) > evidence_budget:
+                    raise ValueError("Re-embedded evidence exceeds the configured budget.")
+            result = replace(
+                result, context=context,
+                evidence_coverage=self._coverage(plan, context, requirement_similarity),
+            )
+        return result
+
+    def _embed_segments(
+        self, text: str, budget: tuple[Callable[[str], int], int]
+    ) -> tuple[tuple[float, ...], tuple[tuple[float, ...], ...]]:
+        segments = split_to_token_limit(text, *budget)
+        if len(segments) > 8:
+            raise ValueError("Long query or requirement exceeds the limit of 8 embedding segments.")
+        vectors = tuple(normalize_vector(vector) for vector in embed_many(self.index.embedding_provider, segments))
+        if not vectors or not vectors[0] or any(len(vector) != len(vectors[0]) for vector in vectors):
+            raise ValueError("Embedding provider returned empty or inconsistent segment vectors.")
+        average = normalize_vector(tuple(sum(values) / len(vectors) for values in zip(*vectors)))
+        return average, vectors
+
+    def _fuse_segment_hits(
+        self, segments: tuple[tuple[float, ...], ...], query_vector: tuple[float, ...]
+    ) -> tuple[SearchHit, ...]:
+        scores: dict[str, float] = {}
+        chunks: dict[str, Chunk] = {}
+        for vector in segments:
+            for hit in self.index.search_by_vector(vector, limit=self.config.global_top_k):
+                chunks[hit.chunk.id] = hit.chunk
+                scores[hit.chunk.id] = scores.get(hit.chunk.id, 0.0) + 1 / (60 + hit.rank)
+        ranked = sorted(scores, key=lambda identifier: (-scores[identifier], identifier))[:self.config.global_top_k]
+        denominator = max(1, self.config.global_top_k - 1)
+        return tuple(
+            SearchHit(
+                chunk=chunks[identifier],
+                similarity=self.index.similarity_to_vector(query_vector, chunks[identifier]),
+                rank=rank,
+                retrieval_score=1.0 - (rank - 1) / denominator,
+            )
+            for rank, identifier in enumerate(ranked, start=1)
         )
 
     def _get_graph_retriever(self) -> AdaptiveGraphRetriever:
@@ -223,7 +320,15 @@ class Isthmus:
         plan: QueryPlan,
         score_requirements: Callable[[Chunk], Mapping[str, float]],
     ) -> tuple[Chunk, ...]:
-        """Choose deduplicated chunks that maximize requirement coverage within the token budget."""
+        """Choose deduplicated chunks by marginal coverage and configured token policy."""
+        if self.config.context_selection_policy not in {
+            "marginal_gain",
+            "marginal_gain_per_token",
+        }:
+            raise ValueError(
+                f"Unknown context selection policy: "
+                f"{self.config.context_selection_policy}"
+            )
         package_by_id = {package.document_id: package for package in packages}
         candidates = []
         seen: set[tuple[str, str]] = set()
@@ -248,13 +353,33 @@ class Isthmus:
             ]
             if not eligible:
                 break
-            _, chunk, scores = max(
-                eligible,
-                key=lambda item: (
-                    sum(max(0.0, item[2].get(key, 0.0) - value) for key, value in coverage.items()),
-                    -item[0],
-                ),
+            def priority(
+                item: tuple[int, Chunk, Mapping[str, float]],
+            ) -> tuple[float, float, int]:
+                """Rank a chunk by marginal gain, optionally normalized by token cost."""
+                position, candidate, candidate_scores = item
+                gain = sum(
+                    max(0.0, candidate_scores.get(key, 0.0) - value)
+                    for key, value in coverage.items()
+                )
+                if self.config.context_selection_policy == "marginal_gain_per_token":
+                    return (
+                        gain / max(1, candidate.token_count),
+                        gain,
+                        -position,
+                    )
+                return gain, gain, -position
+
+            _, chunk, scores = max(eligible, key=priority)
+            marginal_gain = sum(
+                max(0.0, scores.get(key, 0.0) - value)
+                for key, value in coverage.items()
             )
+            if (
+                self.config.context_selection_policy == "marginal_gain_per_token"
+                and marginal_gain <= 0
+            ):
+                break
             selected.add(chunk.id)
             used_tokens += chunk.token_count
             for key in coverage:

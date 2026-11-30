@@ -6,8 +6,18 @@ This is a 100-question, topic-stratified evaluation using the
 [ServiceNow RepLiQA dataset](https://github.com/ServiceNow/repliqa), split
 `repliqa_4`, revision `bc880adc948fd3a70d5f8b2b3a1d1ee90d820dbd`. The full
 split (17,950 QA rows across 3,590 documents) was indexed into 73,095
-token-aware chunks. MiniLM embeddings ran through ONNX Runtime DirectML; answer
-generation and judging used GPT-4o-mini.
+token-aware chunks. The historical results used MiniLM embeddings through ONNX
+Runtime DirectML; the current runner defaults to the free local
+`sentence-transformers/all-MiniLM-L6-v2` model through Transformers, with the
+same 256-token chunk limit across all ablation arms. OpenAI
+`text-embedding-3-small` remains an explicit option. Answer generation and
+judging use GPT-4o-mini when answer QA is enabled.
+
+The reported numbers in this document are from the earlier dense-vector-only
+run. They do not measure hybrid retrieval. The current runner supports hybrid
+or vector retrieval and includes explicit single-seed, multi-seed,
+`QUALIFIES`-disabled, sector-routing, and hybrid-only comparisons; rerun it
+before drawing conclusions about the hybrid default.
 
 The sample contains 73 answerable and 27 unanswerable questions. RepLiQA
 defines `long_answer == "NA"` iff a question is unanswerable. The evaluator
@@ -57,6 +67,20 @@ the number of selected documents substantially relative to top-k, with a
 smaller decline in gold-document hits. These are retrieval indicators, not
 proof that a retrieved passage entails an answer.
 
+The updated runner reports passage-token precision and recovered reference
+tokens per 1,000 context tokens. It tokenizes with case-folded Unicode words,
+counts recovered reference tokens only in the labeled source document, and
+uses the complete retrieved context as the denominator. This is a lexical
+overlap proxy, not a semantic entailment score. RepLiQA does not provide
+requirement-level evidence labels; pipeline-internal requirement scores must
+not be treated as ground truth.
+
+The context assembler supports `marginal_gain` (the existing default) and
+`marginal_gain_per_token`. The latter chooses the largest marginal requirement
+gain per context token; compare it with the default using the same sample,
+database, and seed before changing the default. It stops adding chunks when
+remaining candidates add no requirement coverage.
+
 ## Answer-quality results
 
 GPT-4o-mini judged 64 answerable questions for which all four arms had
@@ -81,21 +105,72 @@ evidence-coverage trade-off that needs more cases and human review.
 ## Reproduction and artifacts
 
 The runner uses `HF_API` for Hugging Face authentication (mapped to
-`HF_TOKEN`) and `OPENAI_API_KEY` for GPT-4o-mini. DirectML requires
-`onnxruntime-directml` in the selected Python environment.
+`HF_TOKEN`). The default local model may be downloaded from Hugging Face if it
+is not already cached; it makes no embedding API calls. OpenAI embeddings are
+available explicitly with `--embedding-provider openai` and require
+`OPENAI_API_KEY` or `ISTHMUS_EMBEDDING_API_KEY`; embedding, answer-generation,
+and judging requests can incur separate API charges. The report records
+provider-reported embedding input tokens, request count, and latency when using
+OpenAI. Supply `--embedding-cost-per-million-tokens` and `--pricing-as-of` to
+estimate embedding cost. Use `--embedding-provider onnx` for the older ONNX
+MiniLM backend; DirectML also requires `onnxruntime-directml`.
+
+The SQLite database persists embedded chunks in transactional document
+checkpoints. If indexing is interrupted, rerun with the same database path and
+embedding model to reuse completed documents instead of embedding them again.
+Use a new database when changing the embedding model or chunking configuration.
+
+```powershell
+# Retrieval-only ablation; answer generation is disabled.
+py -3.14 -m evaluation.repliqa_answer_qa `
+  --embedding-provider transformers `
+  --embedding-model sentence-transformers/all-MiniLM-L6-v2 `
+  --split repliqa_4 `
+  --database evaluation/results/repliqa-4.sqlite `
+  --report evaluation/results/repliqa-4-hybrid-ablation.json `
+  --retrieval-limit 100 `
+  --answer-sample-size 0 `
+  --retrieval-mode hybrid `
+  --global-top-k 30 `
+  --bootstrap-replicates 2000 `
+  --seed 20261116
+```
+
+To also run answer generation on the sampled cases, use the same seed and
+database, set `--answer-sample-size 200`, and choose
+`--answer-context-mode both` to evaluate natural and word-matched contexts.
+The runner records provider-reported input/output tokens, per-stage retrieval
+latency, generation latency, and deterministic citation-to-source checks.
+Optional `--input-cost-per-million-tokens`,
+`--output-cost-per-million-tokens`, and `--pricing-as-of` flags add estimated
+costs; without explicit dated rates, cost fields remain null.
 
 ```powershell
 py -3.14 -m evaluation.repliqa_answer_qa `
-  --execution-provider directml `
+  --embedding-provider transformers `
+  --embedding-model sentence-transformers/all-MiniLM-L6-v2 `
   --split repliqa_4 `
   --database evaluation/results/repliqa-4.sqlite `
-  --report evaluation/results/repliqa-4-gpt4o-mini-qa.json `
-  --retrieval-limit 100 `
-  --answer-sample-size 100 `
+  --report evaluation/results/repliqa-4-hybrid-qa.json `
+  --retrieval-limit 300 `
+  --answer-sample-size 200 `
+  --answer-context-mode both `
+  --retrieval-mode hybrid `
+  --global-top-k 30 `
   --answer-model gpt-4o-mini `
   --judge-model gpt-4o-mini `
   --seed 20261116
 ```
+
+For a controlled dense-versus-hybrid comparison, repeat the retrieval-only
+command with `--retrieval-mode vector`, a different report path, and the same
+dataset split, sample seed, top-k, and bootstrap count. The answer sample is
+stratified by topic, answerability, and exception question wording; the latter
+is a query-text proxy rather than a gold exception label.
+
+To compare the context assembly policies, repeat with
+`--context-selection-policy marginal_gain_per_token` and a distinct report
+path. Keep the dataset, sample, and retrieval settings unchanged.
 
 - [Full JSON report](../evaluation/results/repliqa-4-gpt4o-mini-qa.json)
 - [Human-review CSV](../evaluation/results/repliqa-4-gpt4o-mini-qa.human-review.csv)

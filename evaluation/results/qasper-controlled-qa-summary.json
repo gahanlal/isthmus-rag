@@ -1,0 +1,97 @@
+{
+  "cases": 12,
+  "strata": {
+    "answerable": 8,
+    "mixed": 2,
+    "unanswerable": 2
+  },
+  "matched_cap_max": 1024,
+  "matched_token_spread_max": 70,
+  "model_requests": {
+    "gpt-4o-mini-2024-07-18": 96
+  },
+  "token_usage": {
+    "input_tokens": 224568,
+    "output_tokens": 6836
+  },
+  "estimated_usd": 0.0377868,
+  "contexts": {
+    "matched": {
+      "hybrid": {
+        "cases": 12,
+        "mean_evidence_tokens": 859.9166666666666,
+        "mean_evidence_recall": 0.13333333333333333,
+        "evidence_cases": 10,
+        "gold_paper_hits": 7.0,
+        "citation_format_valid": 9,
+        "median_generation_ms": 1368.637649999073
+      },
+      "window": {
+        "cases": 12,
+        "mean_evidence_tokens": 864.9166666666666,
+        "mean_evidence_recall": 0.03333333333333333,
+        "evidence_cases": 10,
+        "gold_paper_hits": 5.0,
+        "citation_format_valid": 9,
+        "median_generation_ms": 1317.1295499996631
+      },
+      "graph": {
+        "cases": 12,
+        "mean_evidence_tokens": 879.4166666666666,
+        "mean_evidence_recall": 0.03333333333333333,
+        "evidence_cases": 10,
+        "gold_paper_hits": 5.0,
+        "citation_format_valid": 9,
+        "median_generation_ms": 1657.3410999990301
+      },
+      "isthmus": {
+        "cases": 12,
+        "mean_evidence_tokens": 871.5,
+        "mean_evidence_recall": 0.03333333333333333,
+        "evidence_cases": 10,
+        "gold_paper_hits": 5.0,
+        "citation_format_valid": 8,
+        "median_generation_ms": 1227.9699000009714
+      }
+    },
+    "natural": {
+      "hybrid": {
+        "cases": 12,
+        "mean_evidence_tokens": 3960.5833333333335,
+        "mean_evidence_recall": 0.18333333333333332,
+        "evidence_cases": 10,
+        "gold_paper_hits": 7.0,
+        "citation_format_valid": 10,
+        "median_generation_ms": 1962.7542999987782
+      },
+      "window": {
+        "cases": 12,
+        "mean_evidence_tokens": 4081.0833333333335,
+        "mean_evidence_recall": 0.18333333333333332,
+        "evidence_cases": 10,
+        "gold_paper_hits": 7.0,
+        "citation_format_valid": 10,
+        "median_generation_ms": 1685.113999999885
+      },
+      "graph": {
+        "cases": 12,
+        "mean_evidence_tokens": 3815.0,
+        "mean_evidence_recall": 0.26666666666666666,
+        "evidence_cases": 10,
+        "gold_paper_hits": 6.0,
+        "citation_format_valid": 11,
+        "median_generation_ms": 2177.0687499993073
+      },
+      "isthmus": {
+        "cases": 12,
+        "mean_evidence_tokens": 2238.25,
+        "mean_evidence_recall": 0.26666666666666666,
+        "evidence_cases": 10,
+        "gold_paper_hits": 5.0,
+        "citation_format_valid": 10,
+        "median_generation_ms": 1735.501799999838
+      }
+    }
+  },
+  "source_sha256": "3ad72d95a78d9f88c1add5da58acafc8cdcfc029e39915c1c39622487394e2f1"
+}

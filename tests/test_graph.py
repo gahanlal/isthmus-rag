@@ -122,6 +122,39 @@ def test_all_global_hits_seed_expansion_by_default():
     assert set(evidence.included_chunk_ids) == {chunk.id for chunk in chunks}
 
 
+def test_seed_limit_keeps_the_highest_ranked_hit_per_document():
+    """Verify that the seed cap retains only the best-ranked document hit."""
+    scores = [("first", 0.8), ("second", 0.99), ("third", 0.7)]
+    chunks = [
+        Chunk(chunk_id, "doc", "sector", chunk_id, number, token_count=1)
+        for number, (chunk_id, _score) in enumerate(scores, start=1)
+    ]
+    retriever = AdaptiveGraphRetriever(
+        chunks,
+        (),
+        lambda _query, chunk: dict(scores)[chunk.id],
+        TraversalConfig(max_seeds_per_document=1),
+    )
+    plan = QueryPlan(
+        "question",
+        "factual",
+        (QueryRequirement("main", "question", frozenset({"question"})),),
+        False,
+        False,
+    )
+    hits = [
+        SearchHit(chunk, score, rank)
+        for rank, (chunk, (_chunk_id, score)) in enumerate(
+            zip(chunks, scores),
+            start=1,
+        )
+    ]
+
+    evidence = retriever.retrieve("doc", plan, hits)
+
+    assert evidence.seed_chunk_ids == ("first",)
+
+
 def test_each_seed_gets_its_own_directional_expansion_budget():
     """Verify that each seed gets its own directional expansion budget."""
     seed_ids = [f"seed-{number}" for number in range(5)]
@@ -271,6 +304,60 @@ def test_overlapping_seed_paths_traverse_bridges_but_deduplicate_evidence():
     }
 
 
+def test_converging_paths_keep_distinct_low_similarity_budgets():
+    """Keep the path with remaining bridge budget when traversals converge."""
+    ids = ("seed", "low-first", "high", "join", "low-second", "answer")
+    chunks = [
+        Chunk(chunk_id, "doc", "sector", chunk_id, number, token_count=1)
+        for number, chunk_id in enumerate(ids, start=1)
+    ]
+    scores = {
+        "seed": 0.95,
+        "low-first": 0.2,
+        "high": 0.9,
+        "join": 0.2,
+        "low-second": 0.2,
+        "answer": 0.9,
+    }
+    edges = [
+        Relationship("seed", "low-first", RelationshipType.NEXT),
+        Relationship("seed", "high", RelationshipType.NEXT),
+        Relationship("low-first", "join", RelationshipType.NEXT),
+        Relationship("high", "join", RelationshipType.NEXT),
+        Relationship("join", "low-second", RelationshipType.NEXT),
+        Relationship("low-second", "answer", RelationshipType.NEXT),
+    ]
+    retriever = AdaptiveGraphRetriever(
+        chunks,
+        edges,
+        lambda _query, chunk: scores[chunk.id],
+        TraversalConfig(
+            max_nodes=20,
+            max_depth=10,
+            max_low_similarity_bridges=2,
+            max_backward=0,
+            max_forward=20,
+            include_threshold=0.6,
+        ),
+    )
+    plan = QueryPlan(
+        "gold evidence",
+        "factual",
+        (QueryRequirement("main", "gold", frozenset({"gold"})),),
+        False,
+        False,
+    )
+
+    evidence = retriever.retrieve(
+        "doc",
+        plan,
+        [SearchHit(chunks[0], scores["seed"], 1)],
+    )
+
+    assert "join" in evidence.visited_chunk_ids
+    assert "answer" in evidence.included_chunk_ids
+
+
 def test_max_nodes_remains_a_document_wide_cap_after_seeds_are_processed():
     """Verify that max nodes remains a document wide cap after seeds are processed."""
     seed_ids = [f"seed-{number}" for number in range(5)]
@@ -337,6 +424,21 @@ def test_qualifies_relationship_is_followed_for_exception_queries():
     assert RelationshipType.QUALIFIES in evidence.relationship_types_followed
 
 
+def test_qualifies_relationship_can_be_disabled_for_ablation():
+    """Verify that the ablation toggle prevents traversal over QUALIFIES edges."""
+    scores = [("seed", 0.9), ("exception", 0.8)]
+    retriever, plan, hits = setup_graph(
+        scores,
+        [Relationship("seed", "exception", RelationshipType.QUALIFIES)],
+    )
+    retriever.config = replace(retriever.config, use_qualifies=False)
+
+    evidence = retriever.retrieve("doc", plan, hits)
+
+    assert "exception" not in evidence.visited_chunk_ids
+    assert RelationshipType.QUALIFIES not in evidence.relationship_types_followed
+
+
 def test_low_similarity_qualifier_is_included_below_the_normal_threshold():
     """Verify that low similarity qualifier is included below the normal threshold."""
     scores = [("seed", 0.9), ("exception", 0.5)]
@@ -379,6 +481,21 @@ def test_non_exception_queries_do_not_follow_qualifies_relationships():
     )
 
     assert "exception" not in evidence.visited_chunk_ids
+
+
+def test_opt_in_qualifiers_for_non_exception_queries_respects_threshold_and_disable():
+    scores = [("seed", 0.9), ("exception", 0.5)]
+    retriever, plan, hits = setup_graph(
+        scores,
+        [Relationship("seed", "exception", RelationshipType.QUALIFIES)],
+    )
+    plan = replace(plan, asks_exceptions=False)
+    retriever.config = replace(retriever.config, follow_qualifiers_without_intent=True)
+    assert "exception" in retriever.retrieve("doc", plan, hits).included_chunk_ids
+    retriever.config = replace(retriever.config, qualifies_threshold=0.6)
+    assert "exception" not in retriever.retrieve("doc", plan, hits).visited_chunk_ids
+    retriever.config = replace(retriever.config, qualifies_threshold=0.42, use_qualifies=False)
+    assert "exception" not in retriever.retrieve("doc", plan, hits).visited_chunk_ids
 
 
 def test_qualifies_edge_is_followed_from_a_sequentially_reached_chunk():

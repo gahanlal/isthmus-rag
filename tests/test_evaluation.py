@@ -35,22 +35,37 @@ def test_dataset_loader_parses_evidence_and_requirement_labels():
     }
 
 
-def test_evaluation_runs_all_five_retrieval_baselines():
-    """Verify that evaluation runs all five retrieval baselines."""
+def test_evaluation_runs_all_eight_retrieval_baselines():
+    """Verify that evaluation runs every baseline and ablation arm."""
     index, cases = build_sample_evaluation(FakeEmbeddingProvider())
 
     report = evaluate_dataset(index, cases)
 
     assert report.case_count == 3
-    assert len(report.per_case) == 15
+    assert len(report.per_case) == 24
     assert set(report.summary) == {
         "A: top-k",
         "B: fixed window",
         "C: adaptive graph",
         "D: sector + graph",
         "E: document reranking",
+        "F: hybrid BM25 + vector",
+        "G: single-seed BFS",
+        "H: multi-seed BFS without QUALIFIES",
     }
     assert report.summary["E: document reranking"]["evidence_recall"] == 1.0
+    assert 0.0 <= report.summary["E: document reranking"][
+        "gold_evidence_token_precision"
+    ] <= 1.0
+    assert report.summary["E: document reranking"][
+        "gold_evidence_tokens_per_1000_context_tokens"
+    ] >= 0.0
+    hybrid_case = next(
+        case for case in report.per_case
+        if case.baseline == "F: hybrid BM25 + vector"
+    )
+    assert "hybrid_fusion_ms" in hybrid_case.stage_latency_ms
+    assert "mean_query_embedding_ms" in report.summary["A: top-k"]
 
 
 def test_dataset_loader_rejects_missing_gold_evidence():

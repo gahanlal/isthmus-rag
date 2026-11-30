@@ -1,0 +1,930 @@
+{
+  "usage": {
+    "input_tokens": 383063,
+    "output_tokens": 22306
+  },
+  "requests": 300,
+  "estimated_usd": 0.07084305000000002,
+  "summary": {
+    "matched_cap": {
+      "all": {
+        "arms": {
+          "single": {
+            "correct": 5,
+            "cases": 30,
+            "mean_span_recall": 0.07377777777777778,
+            "mean_tokens": 177.26666666666668,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 0,
+            "decisions": {
+              "Unknown": 24,
+              "Entailment": 3,
+              "Contradiction": 3
+            }
+          },
+          "hybrid": {
+            "correct": 12,
+            "cases": 30,
+            "mean_span_recall": 0.2912698412698413,
+            "mean_tokens": 529.9666666666667,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 1,
+            "decisions": {
+              "Unknown": 11,
+              "Entailment": 10,
+              "Contradiction": 8,
+              "NotMentioned": 1
+            }
+          },
+          "window": {
+            "correct": 16,
+            "cases": 30,
+            "mean_span_recall": 0.5293015873015873,
+            "mean_tokens": 998.2333333333333,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 1,
+            "decisions": {
+              "Unknown": 7,
+              "Entailment": 12,
+              "Contradiction": 10,
+              "NotMentioned": 1
+            }
+          },
+          "isthmus": {
+            "correct": 12,
+            "cases": 30,
+            "mean_span_recall": 0.4746507936507936,
+            "mean_tokens": 1023.9666666666667,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 1,
+            "decisions": {
+              "Entailment": 8,
+              "Unknown": 14,
+              "Contradiction": 7,
+              "NotMentioned": 1
+            }
+          },
+          "document": {
+            "correct": 13,
+            "cases": 30,
+            "mean_span_recall": 0.5290952380952381,
+            "mean_tokens": 1022.1666666666666,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 1,
+            "decisions": {
+              "Entailment": 8,
+              "Unknown": 14,
+              "Contradiction": 7,
+              "NotMentioned": 1
+            }
+          }
+        },
+        "paired_accuracy": {
+          "single": {
+            "n": 30,
+            "mean_difference": 0.23333333333333334,
+            "bootstrap_95_percentile": [
+              0.06666666666666667,
+              0.4
+            ],
+            "wins": 8,
+            "losses": 1,
+            "ties": 21
+          },
+          "hybrid": {
+            "n": 30,
+            "mean_difference": 0.0,
+            "bootstrap_95_percentile": [
+              -0.2,
+              0.2
+            ],
+            "wins": 5,
+            "losses": 5,
+            "ties": 20
+          },
+          "window": {
+            "n": 30,
+            "mean_difference": -0.13333333333333333,
+            "bootstrap_95_percentile": [
+              -0.36666666666666664,
+              0.1
+            ],
+            "wins": 4,
+            "losses": 8,
+            "ties": 18
+          },
+          "document": {
+            "n": 30,
+            "mean_difference": -0.03333333333333333,
+            "bootstrap_95_percentile": [
+              -0.13333333333333333,
+              0.06666666666666667
+            ],
+            "wins": 1,
+            "losses": 2,
+            "ties": 27
+          }
+        }
+      },
+      "neighbor": {
+        "arms": {
+          "single": {
+            "correct": 3,
+            "cases": 20,
+            "mean_span_recall": 0.06722222222222222,
+            "mean_tokens": 178.85,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 0,
+            "decisions": {
+              "Unknown": 17,
+              "Entailment": 3
+            }
+          },
+          "hybrid": {
+            "correct": 10,
+            "cases": 20,
+            "mean_span_recall": 0.28908730158730156,
+            "mean_tokens": 529.75,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 1,
+            "decisions": {
+              "Unknown": 5,
+              "Entailment": 9,
+              "Contradiction": 5,
+              "NotMentioned": 1
+            }
+          },
+          "window": {
+            "correct": 12,
+            "cases": 20,
+            "mean_span_recall": 0.5366269841269842,
+            "mean_tokens": 1006.8,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 0,
+            "decisions": {
+              "Unknown": 4,
+              "Entailment": 11,
+              "Contradiction": 5
+            }
+          },
+          "isthmus": {
+            "correct": 9,
+            "cases": 20,
+            "mean_span_recall": 0.443313492063492,
+            "mean_tokens": 1023.95,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 0,
+            "decisions": {
+              "Entailment": 8,
+              "Unknown": 9,
+              "Contradiction": 3
+            }
+          },
+          "document": {
+            "correct": 9,
+            "cases": 20,
+            "mean_span_recall": 0.4613690476190476,
+            "mean_tokens": 1021.25,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 0,
+            "decisions": {
+              "Entailment": 8,
+              "Unknown": 10,
+              "Contradiction": 2
+            }
+          }
+        },
+        "paired_accuracy": {
+          "single": {
+            "n": 20,
+            "mean_difference": 0.3,
+            "bootstrap_95_percentile": [
+              0.05,
+              0.55
+            ],
+            "wins": 7,
+            "losses": 1,
+            "ties": 12
+          },
+          "hybrid": {
+            "n": 20,
+            "mean_difference": -0.05,
+            "bootstrap_95_percentile": [
+              -0.35,
+              0.25
+            ],
+            "wins": 4,
+            "losses": 5,
+            "ties": 11
+          },
+          "window": {
+            "n": 20,
+            "mean_difference": -0.15,
+            "bootstrap_95_percentile": [
+              -0.45,
+              0.15
+            ],
+            "wins": 4,
+            "losses": 7,
+            "ties": 9
+          },
+          "document": {
+            "n": 20,
+            "mean_difference": 0.0,
+            "bootstrap_95_percentile": [
+              -0.15,
+              0.15
+            ],
+            "wins": 1,
+            "losses": 1,
+            "ties": 18
+          }
+        }
+      },
+      "other_contradiction": {
+        "arms": {
+          "single": {
+            "correct": 2,
+            "cases": 5,
+            "mean_span_recall": 0.1,
+            "mean_tokens": 172.6,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 0,
+            "decisions": {
+              "Unknown": 3,
+              "Contradiction": 2
+            }
+          },
+          "hybrid": {
+            "correct": 2,
+            "cases": 5,
+            "mean_span_recall": 0.3,
+            "mean_tokens": 522.2,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 0,
+            "decisions": {
+              "Unknown": 3,
+              "Contradiction": 2
+            }
+          },
+          "window": {
+            "correct": 3,
+            "cases": 5,
+            "mean_span_recall": 0.5,
+            "mean_tokens": 997.2,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 0,
+            "decisions": {
+              "Unknown": 2,
+              "Contradiction": 3
+            }
+          },
+          "isthmus": {
+            "correct": 2,
+            "cases": 5,
+            "mean_span_recall": 0.6,
+            "mean_tokens": 1024.0,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 0,
+            "decisions": {
+              "Unknown": 3,
+              "Contradiction": 2
+            }
+          },
+          "document": {
+            "correct": 3,
+            "cases": 5,
+            "mean_span_recall": 0.8,
+            "mean_tokens": 1024.0,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 0,
+            "decisions": {
+              "Unknown": 2,
+              "Contradiction": 3
+            }
+          }
+        },
+        "paired_accuracy": {
+          "single": {
+            "n": 5,
+            "mean_difference": 0.0,
+            "bootstrap_95_percentile": [
+              0.0,
+              0.0
+            ],
+            "wins": 0,
+            "losses": 0,
+            "ties": 5
+          },
+          "hybrid": {
+            "n": 5,
+            "mean_difference": 0.0,
+            "bootstrap_95_percentile": [
+              0.0,
+              0.0
+            ],
+            "wins": 0,
+            "losses": 0,
+            "ties": 5
+          },
+          "window": {
+            "n": 5,
+            "mean_difference": -0.2,
+            "bootstrap_95_percentile": [
+              -0.6,
+              0.0
+            ],
+            "wins": 0,
+            "losses": 1,
+            "ties": 4
+          },
+          "document": {
+            "n": 5,
+            "mean_difference": -0.2,
+            "bootstrap_95_percentile": [
+              -0.6,
+              0.0
+            ],
+            "wins": 0,
+            "losses": 1,
+            "ties": 4
+          }
+        }
+      },
+      "not_mentioned": {
+        "arms": {
+          "single": {
+            "correct": 0,
+            "cases": 5,
+            "mean_span_recall": null,
+            "mean_tokens": 175.6,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 0,
+            "decisions": {
+              "Unknown": 4,
+              "Contradiction": 1
+            }
+          },
+          "hybrid": {
+            "correct": 0,
+            "cases": 5,
+            "mean_span_recall": null,
+            "mean_tokens": 538.6,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 0,
+            "decisions": {
+              "Unknown": 3,
+              "Contradiction": 1,
+              "Entailment": 1
+            }
+          },
+          "window": {
+            "correct": 1,
+            "cases": 5,
+            "mean_span_recall": null,
+            "mean_tokens": 965.0,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 1,
+            "decisions": {
+              "NotMentioned": 1,
+              "Contradiction": 2,
+              "Unknown": 1,
+              "Entailment": 1
+            }
+          },
+          "isthmus": {
+            "correct": 1,
+            "cases": 5,
+            "mean_span_recall": null,
+            "mean_tokens": 1024.0,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 1,
+            "decisions": {
+              "NotMentioned": 1,
+              "Contradiction": 2,
+              "Unknown": 2
+            }
+          },
+          "document": {
+            "correct": 1,
+            "cases": 5,
+            "mean_span_recall": null,
+            "mean_tokens": 1024.0,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 1,
+            "decisions": {
+              "NotMentioned": 1,
+              "Contradiction": 2,
+              "Unknown": 2
+            }
+          }
+        },
+        "paired_accuracy": {
+          "single": {
+            "n": 5,
+            "mean_difference": 0.2,
+            "bootstrap_95_percentile": [
+              0.0,
+              0.6
+            ],
+            "wins": 1,
+            "losses": 0,
+            "ties": 4
+          },
+          "hybrid": {
+            "n": 5,
+            "mean_difference": 0.2,
+            "bootstrap_95_percentile": [
+              0.0,
+              0.6
+            ],
+            "wins": 1,
+            "losses": 0,
+            "ties": 4
+          },
+          "window": {
+            "n": 5,
+            "mean_difference": 0.0,
+            "bootstrap_95_percentile": [
+              0.0,
+              0.0
+            ],
+            "wins": 0,
+            "losses": 0,
+            "ties": 5
+          },
+          "document": {
+            "n": 5,
+            "mean_difference": 0.0,
+            "bootstrap_95_percentile": [
+              0.0,
+              0.0
+            ],
+            "wins": 0,
+            "losses": 0,
+            "ties": 5
+          }
+        }
+      }
+    },
+    "larger_cap": {
+      "all": {
+        "arms": {
+          "single": {
+            "correct": 5,
+            "cases": 30,
+            "mean_span_recall": 0.07377777777777778,
+            "mean_tokens": 177.26666666666668,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 0,
+            "decisions": {
+              "Unknown": 24,
+              "Entailment": 3,
+              "Contradiction": 3
+            }
+          },
+          "hybrid": {
+            "correct": 13,
+            "cases": 30,
+            "mean_span_recall": 0.2912698412698413,
+            "mean_tokens": 529.9666666666667,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 2,
+            "decisions": {
+              "Unknown": 10,
+              "Entailment": 10,
+              "Contradiction": 8,
+              "NotMentioned": 2
+            }
+          },
+          "window": {
+            "correct": 19,
+            "cases": 30,
+            "mean_span_recall": 0.670952380952381,
+            "mean_tokens": 1272.8333333333333,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 1,
+            "decisions": {
+              "Entailment": 14,
+              "Contradiction": 10,
+              "Unknown": 5,
+              "NotMentioned": 1
+            }
+          },
+          "isthmus": {
+            "correct": 21,
+            "cases": 30,
+            "mean_span_recall": 0.8953968253968254,
+            "mean_tokens": 2301.8333333333335,
+            "complete_documents": 2,
+            "unsafe_absence_decisions": 1,
+            "decisions": {
+              "Entailment": 16,
+              "Contradiction": 12,
+              "Unknown": 1,
+              "NotMentioned": 1
+            }
+          },
+          "document": {
+            "correct": 24,
+            "cases": 30,
+            "mean_span_recall": 1.0,
+            "mean_tokens": 3168.9333333333334,
+            "complete_documents": 20,
+            "unsafe_absence_decisions": 0,
+            "decisions": {
+              "Entailment": 18,
+              "Contradiction": 11,
+              "NotMentioned": 1
+            }
+          }
+        },
+        "paired_accuracy": {
+          "single": {
+            "n": 30,
+            "mean_difference": 0.5333333333333333,
+            "bootstrap_95_percentile": [
+              0.36666666666666664,
+              0.7
+            ],
+            "wins": 16,
+            "losses": 0,
+            "ties": 14
+          },
+          "hybrid": {
+            "n": 30,
+            "mean_difference": 0.26666666666666666,
+            "bootstrap_95_percentile": [
+              0.13333333333333333,
+              0.43333333333333335
+            ],
+            "wins": 8,
+            "losses": 0,
+            "ties": 22
+          },
+          "window": {
+            "n": 30,
+            "mean_difference": 0.06666666666666667,
+            "bootstrap_95_percentile": [
+              -0.1,
+              0.23333333333333334
+            ],
+            "wins": 4,
+            "losses": 2,
+            "ties": 24
+          },
+          "document": {
+            "n": 30,
+            "mean_difference": -0.1,
+            "bootstrap_95_percentile": [
+              -0.23333333333333334,
+              0.0
+            ],
+            "wins": 0,
+            "losses": 3,
+            "ties": 27
+          }
+        }
+      },
+      "neighbor": {
+        "arms": {
+          "single": {
+            "correct": 3,
+            "cases": 20,
+            "mean_span_recall": 0.06722222222222222,
+            "mean_tokens": 178.85,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 0,
+            "decisions": {
+              "Unknown": 17,
+              "Entailment": 3
+            }
+          },
+          "hybrid": {
+            "correct": 10,
+            "cases": 20,
+            "mean_span_recall": 0.28908730158730156,
+            "mean_tokens": 529.75,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 1,
+            "decisions": {
+              "Unknown": 5,
+              "Entailment": 9,
+              "Contradiction": 5,
+              "NotMentioned": 1
+            }
+          },
+          "window": {
+            "correct": 14,
+            "cases": 20,
+            "mean_span_recall": 0.6886904761904762,
+            "mean_tokens": 1328.6,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 0,
+            "decisions": {
+              "Entailment": 13,
+              "Contradiction": 5,
+              "Unknown": 2
+            }
+          },
+          "isthmus": {
+            "correct": 16,
+            "cases": 20,
+            "mean_span_recall": 0.9192460317460318,
+            "mean_tokens": 2549.55,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 0,
+            "decisions": {
+              "Entailment": 15,
+              "Contradiction": 5
+            }
+          },
+          "document": {
+            "correct": 18,
+            "cases": 20,
+            "mean_span_recall": 1.0,
+            "mean_tokens": 3503.2,
+            "complete_documents": 13,
+            "unsafe_absence_decisions": 0,
+            "decisions": {
+              "Entailment": 17,
+              "Contradiction": 3
+            }
+          }
+        },
+        "paired_accuracy": {
+          "single": {
+            "n": 20,
+            "mean_difference": 0.65,
+            "bootstrap_95_percentile": [
+              0.45,
+              0.85
+            ],
+            "wins": 13,
+            "losses": 0,
+            "ties": 7
+          },
+          "hybrid": {
+            "n": 20,
+            "mean_difference": 0.3,
+            "bootstrap_95_percentile": [
+              0.1,
+              0.5
+            ],
+            "wins": 6,
+            "losses": 0,
+            "ties": 14
+          },
+          "window": {
+            "n": 20,
+            "mean_difference": 0.1,
+            "bootstrap_95_percentile": [
+              -0.1,
+              0.3
+            ],
+            "wins": 3,
+            "losses": 1,
+            "ties": 16
+          },
+          "document": {
+            "n": 20,
+            "mean_difference": -0.1,
+            "bootstrap_95_percentile": [
+              -0.25,
+              0.0
+            ],
+            "wins": 0,
+            "losses": 2,
+            "ties": 18
+          }
+        }
+      },
+      "other_contradiction": {
+        "arms": {
+          "single": {
+            "correct": 2,
+            "cases": 5,
+            "mean_span_recall": 0.1,
+            "mean_tokens": 172.6,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 0,
+            "decisions": {
+              "Unknown": 3,
+              "Contradiction": 2
+            }
+          },
+          "hybrid": {
+            "correct": 2,
+            "cases": 5,
+            "mean_span_recall": 0.3,
+            "mean_tokens": 522.2,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 0,
+            "decisions": {
+              "Unknown": 3,
+              "Contradiction": 2
+            }
+          },
+          "window": {
+            "correct": 4,
+            "cases": 5,
+            "mean_span_recall": 0.6,
+            "mean_tokens": 1217.6,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 0,
+            "decisions": {
+              "Contradiction": 4,
+              "Unknown": 1
+            }
+          },
+          "isthmus": {
+            "correct": 4,
+            "cases": 5,
+            "mean_span_recall": 0.8,
+            "mean_tokens": 2032.4,
+            "complete_documents": 1,
+            "unsafe_absence_decisions": 0,
+            "decisions": {
+              "Contradiction": 4,
+              "Unknown": 1
+            }
+          },
+          "document": {
+            "correct": 5,
+            "cases": 5,
+            "mean_span_recall": 1.0,
+            "mean_tokens": 3177.4,
+            "complete_documents": 2,
+            "unsafe_absence_decisions": 0,
+            "decisions": {
+              "Contradiction": 5
+            }
+          }
+        },
+        "paired_accuracy": {
+          "single": {
+            "n": 5,
+            "mean_difference": 0.4,
+            "bootstrap_95_percentile": [
+              0.0,
+              0.8
+            ],
+            "wins": 2,
+            "losses": 0,
+            "ties": 3
+          },
+          "hybrid": {
+            "n": 5,
+            "mean_difference": 0.4,
+            "bootstrap_95_percentile": [
+              0.0,
+              0.8
+            ],
+            "wins": 2,
+            "losses": 0,
+            "ties": 3
+          },
+          "window": {
+            "n": 5,
+            "mean_difference": 0.0,
+            "bootstrap_95_percentile": [
+              -0.6,
+              0.6
+            ],
+            "wins": 1,
+            "losses": 1,
+            "ties": 3
+          },
+          "document": {
+            "n": 5,
+            "mean_difference": -0.2,
+            "bootstrap_95_percentile": [
+              -0.6,
+              0.0
+            ],
+            "wins": 0,
+            "losses": 1,
+            "ties": 4
+          }
+        }
+      },
+      "not_mentioned": {
+        "arms": {
+          "single": {
+            "correct": 0,
+            "cases": 5,
+            "mean_span_recall": null,
+            "mean_tokens": 175.6,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 0,
+            "decisions": {
+              "Unknown": 4,
+              "Contradiction": 1
+            }
+          },
+          "hybrid": {
+            "correct": 1,
+            "cases": 5,
+            "mean_span_recall": null,
+            "mean_tokens": 538.6,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 1,
+            "decisions": {
+              "NotMentioned": 1,
+              "Contradiction": 1,
+              "Unknown": 2,
+              "Entailment": 1
+            }
+          },
+          "window": {
+            "correct": 1,
+            "cases": 5,
+            "mean_span_recall": null,
+            "mean_tokens": 1105.0,
+            "complete_documents": 0,
+            "unsafe_absence_decisions": 1,
+            "decisions": {
+              "NotMentioned": 1,
+              "Contradiction": 1,
+              "Unknown": 2,
+              "Entailment": 1
+            }
+          },
+          "isthmus": {
+            "correct": 1,
+            "cases": 5,
+            "mean_span_recall": null,
+            "mean_tokens": 1580.4,
+            "complete_documents": 1,
+            "unsafe_absence_decisions": 1,
+            "decisions": {
+              "NotMentioned": 1,
+              "Contradiction": 3,
+              "Entailment": 1
+            }
+          },
+          "document": {
+            "correct": 1,
+            "cases": 5,
+            "mean_span_recall": null,
+            "mean_tokens": 1823.4,
+            "complete_documents": 5,
+            "unsafe_absence_decisions": 0,
+            "decisions": {
+              "NotMentioned": 1,
+              "Contradiction": 3,
+              "Entailment": 1
+            }
+          }
+        },
+        "paired_accuracy": {
+          "single": {
+            "n": 5,
+            "mean_difference": 0.2,
+            "bootstrap_95_percentile": [
+              0.0,
+              0.6
+            ],
+            "wins": 1,
+            "losses": 0,
+            "ties": 4
+          },
+          "hybrid": {
+            "n": 5,
+            "mean_difference": 0.0,
+            "bootstrap_95_percentile": [
+              0.0,
+              0.0
+            ],
+            "wins": 0,
+            "losses": 0,
+            "ties": 5
+          },
+          "window": {
+            "n": 5,
+            "mean_difference": 0.0,
+            "bootstrap_95_percentile": [
+              0.0,
+              0.0
+            ],
+            "wins": 0,
+            "losses": 0,
+            "ties": 5
+          },
+          "document": {
+            "n": 5,
+            "mean_difference": 0.0,
+            "bootstrap_95_percentile": [
+              0.0,
+              0.0
+            ],
+            "wins": 0,
+            "losses": 0,
+            "ties": 5
+          }
+        }
+      }
+    }
+  },
+  "source_sha256": "9165a1890f4706dc415ebba66c2161438a2d8fd0aeba80d719d724929ee56528"
+}

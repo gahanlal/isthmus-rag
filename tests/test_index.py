@@ -69,6 +69,35 @@ def test_search_returns_top_k_with_deterministic_ties():
     assert [hit.rank for hit in hits] == [1, 2]
 
 
+def test_hybrid_search_adds_lexical_candidates_and_keeps_semantic_scores():
+    """Verify that hybrid ranking adds lexical hits without replacing cosine scores."""
+    index = InMemoryIndex(FixedEmbeddingProvider())
+    index.add_document(
+        Document("doc", "Document", "sector"),
+        [
+            Chunk("a-dense", "doc", "sector", "general policy", 1, embedding=(1.0, 0.0)),
+            Chunk("b-dense", "doc", "sector", "general guidance", 2, embedding=(1.0, 0.0)),
+            Chunk("z-lexical", "doc", "sector", "contractor reimbursement", 3, embedding=(0.0, 1.0)),
+        ],
+    )
+    query_vector = (1.0, 0.0)
+    dense_hits = index.search_by_vector(query_vector, limit=2)
+
+    hybrid_hits = index.search_hybrid(
+        "contractor reimbursement",
+        limit=2,
+        query_vector=query_vector,
+        dense_hits=dense_hits,
+    )
+
+    assert [hit.chunk.id for hit in dense_hits] == ["a-dense", "b-dense"]
+    assert "z-lexical" in {hit.chunk.id for hit in hybrid_hits}
+    lexical_hit = next(hit for hit in hybrid_hits if hit.chunk.id == "z-lexical")
+    assert lexical_hit.similarity < 1.0
+    assert all(hit.retrieval_score is not None for hit in hybrid_hits)
+    assert [hit.rank for hit in hybrid_hits] == [1, 2]
+
+
 def test_sqlite_index_persists_content_relationships_and_vectors(tmp_path):
     """Verify that sqlite index persists content relationships and vectors."""
     database_path = tmp_path / "isthmus.db"

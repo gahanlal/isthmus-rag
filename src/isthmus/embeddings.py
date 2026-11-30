@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import math
 import os
+import re
+from time import perf_counter
 from collections.abc import Callable, Sequence
 from typing import Protocol
 from urllib.parse import urlsplit
@@ -36,6 +38,42 @@ def count_tokens(counter: Callable[[str], int], text: str) -> int:
     return count
 
 
+def split_to_token_limit(text: str, counter: Callable[[str], int], maximum: int) -> tuple[str, ...]:
+    """Split text into pieces that fit the provider's input-token limit."""
+    result = []
+    remaining = text
+    while remaining:
+        if count_tokens(counter, remaining) <= maximum:
+            result.append(remaining)
+            break
+        ends = [match.end() for match in re.finditer(r"\S+", remaining)]
+        if not ends:
+            raise ValueError("Whitespace-only text exceeds the embedding token limit.")
+        low, high, end = 0, len(ends) - 1, 0
+        while low <= high:
+            middle = (low + high) // 2
+            candidate = ends[middle]
+            if count_tokens(counter, remaining[:candidate]) <= maximum:
+                end = candidate
+                low = middle + 1
+            else:
+                high = middle - 1
+        if end == 0:
+            low, high = 1, ends[0]
+            while low <= high:
+                middle = (low + high) // 2
+                if count_tokens(counter, remaining[:middle]) <= maximum:
+                    end = middle
+                    low = middle + 1
+                else:
+                    high = middle - 1
+        if end == 0:
+            raise ValueError("The embedding token limit is too small to encode a character.")
+        result.append(remaining[:end].strip())
+        remaining = remaining[end:].lstrip()
+    return tuple(result)
+
+
 class OpenAIEmbeddingProvider:
     def __init__(
         self,
@@ -64,6 +102,9 @@ class OpenAIEmbeddingProvider:
         endpoint = f":{hashlib.sha256(base_url.encode()).hexdigest()[:16]}" if base_url else ""
         self.provider_id = f"openai:{self.model}:{dimensions or 'default'}{endpoint}"
         self.client = OpenAI(api_key=api_key, base_url=base_url)
+        self.total_input_tokens: int | None = 0
+        self.embedding_request_count = 0
+        self.total_embedding_latency_ms = 0.0
 
     def embed(self, text: str) -> tuple[float, ...]:
         """Embed one text and return its vector."""
@@ -76,7 +117,19 @@ class OpenAIEmbeddingProvider:
         kwargs = {"input": list(texts), "model": self.model}
         if self.dimensions is not None:
             kwargs["dimensions"] = self.dimensions
+        started = perf_counter()
         response = self.client.embeddings.create(**kwargs)
+        self.total_embedding_latency_ms += (perf_counter() - started) * 1000
+        self.embedding_request_count += 1
+        usage = getattr(response, "usage", None)
+        input_tokens = getattr(usage, "prompt_tokens", None)
+        if input_tokens is None:
+            input_tokens = getattr(usage, "input_tokens", None)
+        if input_tokens is not None:
+            if self.total_input_tokens is not None:
+                self.total_input_tokens += input_tokens
+        else:
+            self.total_input_tokens = None
         vectors: list[tuple[float, ...] | None] = [None] * len(texts)
         for item in response.data:
             if item.index < 0 or item.index >= len(vectors) or vectors[item.index] is not None:

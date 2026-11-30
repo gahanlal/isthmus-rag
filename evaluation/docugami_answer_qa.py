@@ -23,7 +23,7 @@ from evaluation.docugami_benchmark import (
     match_context_words_many,
 )
 from isthmus.evaluation.baselines import run_baselines
-from isthmus.generation import OpenAIAnswerProvider
+from isthmus.generation import CITATION_INSTRUCTION, OpenAIAnswerProvider
 from isthmus.index import SQLiteIndex
 from isthmus.models import Document, RetrievalResult
 from isthmus.pipeline import Isthmus, PipelineConfig
@@ -106,6 +106,7 @@ def _generate_qa_answer(
     prompt = json.dumps(
         {
             "question": result.query_plan.original_query,
+            "instruction": CITATION_INSTRUCTION,
             "requirements": [
                 {"id": requirement.id, "description": requirement.description}
                 for requirement in result.query_plan.requirements
@@ -128,6 +129,8 @@ def _generate_qa_answer(
     cited_evidence = [
         {
             "source_id": source["source_id"],
+            "chunk_id": source["chunk_id"],
+            "document_id": source["document_id"],
             "document": source["document_title"],
             "location": source["location"],
             "content": source["content"],
@@ -141,6 +144,8 @@ def _generate_qa_answer(
         "citations": [
             {
                 "id": source["source_id"],
+                "chunk_id": source["chunk_id"],
+                "document_id": source["document_id"],
                 "document": source["document_title"],
                 "location": source["location"],
             }
@@ -190,15 +195,26 @@ def _judge_answers(
         },
         ensure_ascii=False,
     )
-    response = provider.client.chat.completions.create(
-        model=model,
-        temperature=0,
-        response_format={"type": "json_object"},
-        messages=[
-            {"role": "system", "content": _JUDGE_SYSTEM},
-            {"role": "user", "content": prompt},
-        ],
-    )
+    provider.last_usage = None
+    started = time.perf_counter()
+    try:
+        response = provider.client.chat.completions.create(
+            model=model,
+            temperature=0,
+            response_format={"type": "json_object"},
+            messages=[
+                {"role": "system", "content": _JUDGE_SYSTEM},
+                {"role": "user", "content": prompt},
+            ],
+        )
+    finally:
+        provider.last_latency_ms = (time.perf_counter() - started) * 1000
+    usage = getattr(response, "usage", None)
+    if usage is not None:
+        provider.last_usage = {
+            "input_tokens": int(usage.prompt_tokens),
+            "output_tokens": int(usage.completion_tokens),
+        }
     content = response.choices[0].message.content
     if not content:
         raise ValueError("The answer judge returned an empty response.")

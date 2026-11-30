@@ -1,252 +1,502 @@
 # Isthmus
 
-Isthmus is an experimental document-search tool. It looks for useful passages
-in a collection of files, checks nearby text for extra context, and can ask an
-AI model to draft an answer with citations.
+Isthmus is an experimental retrieval-augmented generation (RAG) system that
+finds candidate documents, expands around passage hits, and reranks
+document-level evidence packages before assembling context to support a cited
+LLM answer.
 
-> **Can Isthmus retrieve sufficient evidence with significantly less context?**
->
-> On RepLiQA, marginal selection returned an average of 724 natural-context
-> words instead of 1,505 (about 52% less) and selected about one document
-> instead of 19. In a separate equal-context answer-quality comparison, both
-> methods scored 3.30/4 correctness. Marginal retrieval had lower gold-document
-> hit and source-support scores, so this is promising evidence, not proof that
-> shorter contexts consistently preserve relevant evidence or reduce generation
-> cost.
+**Research question:** can this end-to-end flow find the right documents and
+preserve more useful surrounding evidence than simpler chunk-based RAG, without
+sending entire documents to the model?
 
-## Status
+Initial search and evidence inclusion still operate on chunks. Document-level
+reranking compares their expanded evidence packages; it does not guarantee
+that every neighboring passage is retained.
 
-This is a research prototype, not a production-ready product. It can miss
-important information, and citations do not guarantee that an answer is
-correct.
+**Current finding:** targeted experiments show evidence-recall gains over a
+fixed-window baseline in some settings, usually with more context. Broad
+retrieval tests also expose substantial document-recall losses. Better LLM
+answers are **not established**. Isthmus is a research prototype; citations
+do not guarantee correctness.
 
-## How retrieval works
+## What I learned
 
-Isthmus starts with a global hybrid search (BM25 lexical ranking fused with
-dense-vector ranking), expands evidence within candidate documents, and then
-selects document-level evidence packages for the answer. Vector-only retrieval
-remains available as a controlled comparison.
+**Isthmus's clearest advantage is recovering more of the surrounding
+evidence when the right document is already known.** In these experiments:
+
+- On contracts, default Isthmus recovered **95.2% of annotated evidence
+  spans**, compared with **76.3%** for a fixed window at the 2,048-token cap.
+- On financial reports, experimental Isthmus recovered **99.4%**, compared
+  with **95.2%** for the window at the same cap.
+- On health FAQs, experimental Isthmus included the complete reference answer
+  in **61 of 80 cases**, compared with **40** for the window and **50** for
+  the document prefix. The indexed FAQ included the exact question, so this
+  is not a clinical-guideline test.
+
+These are useful evidence-retrieval gains, not universal wins: Isthmus often
+used more tokens, a document prefix sometimes recovered more evidence, and
+broad searches missed relevant documents. I have not established that its
+contexts contain less irrelevant text or produce better LLM answers.
+The [research results](#research-at-a-glance) explain the comparisons and
+their limits.
+
+## Research at a glance
+
+I evaluated the hypothesis in two stages:
+
+1. **Broad retrieval:** search across document collections and measure whether
+   the correct document and annotated evidence appear in the context.
+2. **Targeted context expansion:** provide the correct document, hold the
+   initial hybrid hits fixed, and compare passage selection at several
+   evidence-token caps. This isolates context assembly, not document discovery.
+
+The second stage evaluates **412 cases and 16,480 contexts** across contracts,
+privacy policies, financial reports, support notes, regulations and health
+FAQs. It uses local embeddings and makes no model API calls. These studies
+measure retrieval, not whether an LLM answers correctly.
+
+### 1. Broad retrieval: where selection can lose evidence
+
+| Test | Comparison | Result |
+|---|---|---|
+| BEIR SciFact, 300 questions | Hybrid document hit@10 vs Isthmus context hit@10 | **84.7% vs 57.3%** |
+| BEIR NFCorpus, 323 questions | Same | **71.8% vs 45.5%** |
+| BEIR ArguAna, 1,406 questions | Same | **81.4% vs 26.7%** |
+| QASPER, 1,309 eligible questions | Hybrid vs Isthmus gold-paper hit, natural context | **44.8% vs 21.7%** |
+
+BEIR contexts are not size-matched, and selected-context order is not a
+conventional ranking. ArguAna has long-query embedding limits and five missing
+positive-label documents. On QASPER, at the same per-question word count,
+Isthmus recovered **1.50 percentage points more** annotated evidence than
+hybrid, but its gold-paper hit was **16.73 points lower**. These metrics answer
+different questions; higher evidence recall does not erase missed documents.
+[QASPER method](docs/qasper-evaluation.md) ·
+[BEIR method](docs/cross-domain-evaluation.md#beir-retrieval)
+
+### 2. Targeted retrieval: where neighboring context may help
+
+Retrieval arms start from the same top-three hybrid hits; the document-prefix
+arm instead starts at the beginning of the document. All arms use the same
+maximum serialized evidence budget, including metadata. The table compares **experimental
+Isthmus**—budget-aware packing with opt-in qualifier traversal—against a
+**budget-aware fixed window**. This is not the default Isthmus configuration.
+Cells show average fully recovered annotated-span recall, **Isthmus / window**:
+
+| Use case | Cases | 256 tokens | 512 | 1,024 | 2,048 | 4,096 |
+|---|---:|---:|---:|---:|---:|---:|
+| Contracts | 80 | 16.5 / 16.5 | 34.2 / 35.6 | 55.4 / 64.9 | 85.2 / 76.3 | 97.1 / 76.3 |
+| Privacy policies | 80 | 10.1 / 10.0 | 22.3 / 22.1 | 38.2 / 40.1 | 52.2 / 54.2 | 63.0 / 54.2 |
+| Financial reports | 80 | 42.5 / 42.5 | 63.5 / 62.3 | 87.9 / 93.5 | 99.4 / 95.2 | 99.4 / 95.2 |
+| Technical support notes | 80 | 22.5 / 22.5 | 67.5 / 67.5 | 88.8 / 88.8 | 95.0 / 92.5 | 96.2 / 92.5 |
+| Regulatory pilot | 12 | 0.0 / 0.0 | 34.2 / 42.5 | 46.9 / 71.9 | 75.0 / 76.1 | 87.5 / 76.1 |
+| Health FAQs | 80 | 7.5 / 7.5 | 21.2 / 20.0 | 47.5 / 42.5 | 76.2 / 50.0 | 87.5 / 50.0 |
+
+For contracts, recall uses the 60 cases with annotated spans; the other 20
+are not-mentioned examples with no annotated spans. Absence cannot be inferred
+from a partial document. A span counts
+only when fully recovered: partial support scores zero for that span.
+
+**A higher cap is not the same as an equal-sized context.** The next table
+shows the 2,048-token cap alongside actual mean token counts, a document-prefix
+baseline and a noise proxy:
+
+| Use case | Recall: Isthmus / window / prefix | Mean tokens: Isthmus / window | Unannotated words: Isthmus / window |
+|---|---:|---:|---:|
+| Contracts | 85.2 / 76.3 / 93.9% | 1,825 / 1,218 | 92.6 / 89.5% |
+| Privacy | 52.2 / 54.2 / 60.3% | 1,641 / 1,361 | 78.9 / 76.0% |
+| Finance | 99.4 / 95.2 / 100.0% | 1,321 / 1,036 | 93.2 / 91.6% |
+| Support notes | 95.0 / 92.5 / 98.8% | 1,000 / 878 | 88.1 / 87.2% |
+| Regulation | 75.0 / 76.1 / 14.2% | 2,032 / 1,206 | 87.7 / 80.1% |
+| Health FAQs | 76.2 / 50.0 / 62.5% | 1,958 / 1,262 | 85.5 / 82.8% |
+
+Unannotated words are **not necessarily irrelevant**: definitions, table
+headers and qualifications may be useful without being labeled. Fractions
+are pooled over retrieved words; for contracts they exclude unannotated absence
+cases. Evidence recall is not answer accuracy, and the document-prefix arm is
+not always a complete document.
+
+#### Interpretation and uncertainty
+
+- At 2,048 tokens, experimental Isthmus is **4.2 points higher** than the
+  window on financial reports; the exploratory paired 95% interval is
+  **+1.3 to +7.9 points**. It uses 1,321 vs 1,036 tokens on average; the
+  prefix reaches 100% recall using 1,490. At 1,024, Isthmus is 5.6 points
+  below the window.
+- On health FAQs at 2,048, it recovers the complete reference answer in
+  **61/80 cases vs 40/80** for the window. The paired difference is
+  **+26.2 points** (interval +13.8 to +38.8); the prefix recovers 50/80.
+  The exact question is already present in the indexed FAQ, and these are
+  not clinical guidelines or a clinical-safety evaluation.
+- On contracts at 4,096, experimental Isthmus exceeds the window by
+  **20.9 points** (interval +13.1 to +29.1), using 2,236 vs 1,218 tokens.
+  The prefix reaches 100% recall at 2,816 tokens. **Default** Isthmus at
+  2,048 scores 95.2% vs the window's 76.3%, using 1,803 vs 1,218 tokens;
+  its +1.3-point difference against the prefix is uncertain.
+- Privacy at 4,096 improves by **8.8 points** over the window, but uses
+  2,115 vs 1,361 tokens; its 80 questions cover only eight policies. Support
+  note differences have intervals that include zero. The regulatory pilot
+  has only 12 questions across five short documents.
+
+Intervals are exploratory bootstrap intervals, generally resampling questions
+rather than documents. The samples are nonrepresentative, some test cases
+were reused, and multiple comparisons were examined. An assistant inspected
+small samples; this was **not independent human or expert review**. Actual
+technical manuals and clinical guidelines remain untested. These findings do
+not establish a universal winner, lower semantic noise, or better answers.
+[Full methods, uncertainty and inspection](docs/cross-domain-evaluation.md#local-multi-domain-context-comparison)
+· [Saved results](#reports-and-data)
+
+## How it works
 
 ```mermaid
-flowchart TD
-    Q[Question] --> V[Global hybrid search<br/>BM25 + dense-vector ranked seeds]
-    V --> S[Sector scoring<br/>candidate documents]
-    S --> D[Ranked hits grouped by document]
-    subgraph Expansion["Within each candidate document"]
-        D --> B[Interleaved per-seed BFS<br/>PREVIOUS and NEXT]
-        B --> T[Visited chunks and traversal paths]
-        B -->|exception questions| R[QUALIFIES edge<br/>rule to exception]
-        R --> T
-        T --> I[Inclusion gate<br/>relevance, requirements, token cap]
-    end
-    I --> P[Evidence package per document]
-    P --> M[Greedy marginal-coverage selection]
+flowchart LR
+    Q[Question] --> H[Global hybrid search<br/>BM25 + dense vectors]
+    H --> S[Sector scoring and<br/>candidate documents]
+    S --> E[Per-document graph expansion<br/>from ranked passage seeds]
+    E --> G[Evidence inclusion gate]
+    G --> P[Document evidence packages]
+    P --> M[Marginal-coverage selection]
     M --> C[Assembled context]
-    C --> A[Answer with citations]
+    C --> A[Optional cited answer]
 ```
 
-### Traversal is not inclusion
+Global hybrid search combines lexical and vector rankings; vector-only
+retrieval is also available for comparison. Each ranked seed begins a
+breadth-first traversal of nearby chunks. A chunk may be **visited** to reach
+other evidence without being **included** in the answer context. Inclusion
+uses relevance, requirement support and token limits; document relevance is
+scored from included evidence, not traversed-only chunks. The default
+similarity cutoff is 0.62, with a 1,800-token limit per document package.
 
-Each ranked hit seeds its own breadth-first traversal state. The states are
-interleaved in a FIFO queue, with per-seed paths and directional limits plus
-document-wide node and token caps. A visited chunk can help the search reach
-useful nearby evidence without being included in the answer context. Seeds are
-eligible for inclusion; other chunks must pass the similarity or
-requirement-support checks. All included chunks are subject to the token cap.
-By default, the similarity cutoff is 0.62 and each document package is limited
-to 1,800 tokens.
+The parser can infer `QUALIFIES` links from rules to nearby exception text using
+signals such as “except” or “unless”. Exception questions can follow these
+links at a lower 0.42 similarity threshold. The links are heuristic, not
+verified semantic relationships: a 40-edge assistant-reviewed sample found
+obvious false links and did not measure missed links.
 
-The parser creates `QUALIFIES` relationships from a rule chunk to a nearby
-exception or qualification chunk when its text or heading contains signals
-such as “except”, “unless”, or “provided that”. Isthmus follows these edges
-only for queries asking about exceptions. A qualifying target can be traversed
-and included at similarity 0.42 or higher, below the ordinary 0.62 cutoff.
+By default, the selector combines 55% marginal requirement coverage with 45%
+relevance, selecting up to five document packages. After the first choice, it
+can skip a package that adds no supported requirement and has marginal gain
+below 0.05. These scores are internal proxies, not ground-truth evidence labels.
 
-**Heuristic limitation:** `QUALIFIES` links are inferred from keywords and
-nearby text, not semantically verified, so they can be false. Spot checks found
-obvious false links in a deterministic sample of 40 predicted edges in the
-Docugami audit. This assistant-reviewed sample is too small to estimate
-precision and does not measure missed links.
+Answer generation permits the exact uncited response “Insufficient evidence to
+answer the question.” Otherwise, citations must name retrieved sources and
+the model-based support assessor sees only cited passages. That assessment can
+still make errors and is not proof of factual support.
 
-### Multi-seed example
+<details>
+<summary>Historical evaluations: detailed results and limitations</summary>
 
-Suppose the question is, “Who qualifies for the travel allowance, and what
-exceptions apply?” Global vector search returns two seed chunks in one policy
-document: an eligibility rule and a related allowance section. Each seed gets
-its own BFS state. The eligibility traversal may visit a low-similarity
-definition as a bridge but leave it out of the evidence package, while
-following a `QUALIFIES` edge to a relevant “unless ...” clause. Since the
-question asks about exceptions, that clause can be included at the lower
-0.42 threshold. The package records the seeds, visited paths, included chunks,
-and requirement scores; it does not treat every visited chunk as answer
-evidence.
+## Historical evaluation results
 
-### Selecting documents by marginal coverage
+### ContractNLI: context-sensitive contract review
 
-After expansion, Isthmus builds one evidence package per candidate document.
-The default selector repeatedly chooses the package with the best combined
-score: 55% marginal requirement coverage and 45% relevance. Marginal coverage
-is the average improvement in query-requirement scores over the packages
-already selected. This favors a relevant document that adds missing evidence
-over another document repeating what is already covered. By default, selection
-can include up to five documents; after the first pick, a package with no new
-supported requirement is skipped when its marginal gain is below 0.05.
+I tested 30 **different** development-set contracts from
+[ContractNLI](https://stanfordnlp.github.io/contract-nli/): 20 cases selected
+because annotated evidence occurs in neighboring chunks, five other
+contradiction cases, and five not-mentioned cases. A contract was already
+identified for every question; this does not evaluate finding the right
+contract in a corpus. Each system shared the same three hybrid seed hits.
+GPT-4o-mini classified each hypothesis against the retrieved excerpts.
 
-## What I learned from testing
+| Cap on serialized evidence | Baseline | Label agreement /30 | Mean evidence tokens |
+|---|---|---:|---:|
+| 1,024 | One chunk | 5 | 177 |
+| 1,024 | Hybrid top 3 | 12 | 530 |
+| 1,024 | Fixed neighbor window | 16 | 998 |
+| 1,024 | Isthmus | 12 | 1,024 |
+| 1,024 | Document prefix | 13 | 1,022 |
+| 4,096 | One chunk | 5 | 177 |
+| 4,096 | Hybrid top 3 | 13 | 530 |
+| 4,096 | Fixed neighbor window | 19 | 1,273 |
+| 4,096 | Isthmus | 21 | 2,302 |
+| 4,096 | Document prefix | 24 | 3,169 |
 
-I tested Isthmus on two public data sources. The results are early evidence,
-not proof that Isthmus is better than standard search.
+These are **equal caps, not equal-sized contexts**. In the 4,096-token
+condition Isthmus used 81% more evidence tokens than the window; its paired
+comparison was four wins and two losses, with 24 ties. The estimated
+Isthmus-minus-window label-agreement difference was +6.7 points, with an
+exploratory paired 95% bootstrap interval of −10.0 to +23.3 points. At the
+smaller cap, the window scored higher. The document prefix contained the full
+document for only 20 of 30 larger-cap cases; it was not a full-page baseline.
+Unknown/abstained answers count as not matching a dataset label.
 
-**The RepLiQA numbers below are from the earlier dense-vector-only run.** They
-are historical results, not evidence that hybrid retrieval improves quality or
-efficiency. The evaluation runner now includes single-seed, multi-seed,
-`QUALIFIES`-disabled, sector-routing, hybrid-only, fixed-target, and
-marginal-coverage arms, and can run the full pipeline in either hybrid or
-vector mode. It defaults to a free local MiniLM model; OpenAI embeddings are
-opt-in. A controlled hybrid rerun is required before drawing conclusions about
-the new default.
+These are small, deliberately stratified, previously public development
+cases, not a population-wide accuracy estimate. The answers are compared to
+one dataset annotation per contract, not independent human evaluations of
+the generated reasoning. Annotated spans can be redundant; matching a label
+does not prove a cited answer is supported. In a four-contract blinded
+assistant audit, some answers omitted a prior-consent exception or claimed
+absence from incomplete context. This is not legal advice.
 
-On the RepLiQA question set, I measured natural retrieval context and compared
-answer quality across four methods. For the answer-quality comparison, each
-method saw the same amount of text for a given question; GPT-4o-mini wrote and
-scored the answers. Scores are averages from 64 answerable questions that
-could be scored across every method. An unanswerable question is one whose
-answer is not in the document.
+The run used **300 GPT-4o-mini calls**, estimated at **$0.07084**, including
+the first-case smoke test; no judge API was used. This is an estimate, not a
+billed charge. [Details and audit](docs/cross-domain-evaluation.md#contractnli-context-expansion-pilot)
+· [Results](evaluation/results/contract-nli-context-analysis.json)
+· [Assistant audit](evaluation/results/contract-nli-context-assistant-audit.json)
 
-### The context reduction
+### QASPER: controlled context-expansion pilot
 
-The marginal-coverage pipeline returned about half as much natural context and
-selected about one document instead of 19. Retrieval metrics show the tradeoff:
+I compared four contexts built from the same hybrid hits: ranked chunks,
+fixed neighboring chunks, graph-included chunks before final document
+selection, and Isthmus's selected context. GPT-4o-mini answered each question
+using each context, once under a shared per-question evidence-token cap and
+once under a larger 4,096-token cap. The question alone was supplied; the
+designated paper title was not supplied as part of the question.
 
-| Metric | Standard search | Isthmus marginal |
-|---|---:|---:|
-| Mean context words | 1,505 | **724** |
-| Mean documents | 18.98 | **1.02** |
-| Gold-document hit | 91.8% | 80.8% |
-| Passage words recovered | 86.2% | 81.5% |
+An assistant, **not an independent human reviewer**, reviewed all 12
+matched-cap cases and four preselected larger-cap cases with randomized arm
+labels. At the matched cap, full-reference-correct answers were 1/12 for
+hybrid, 0/12 for the window, 2/12 for graph and 2/12 for Isthmus. These
+are **not accuracy rates**: 6–7 answers per arm were indeterminate, often
+because a question did not identify its paper. On the ten answerable or
+mixed cases, Isthmus versus hybrid had two full-correctness wins, one loss,
+three ties and four indeterminate comparisons. A tie means neither arm was
+fully correct or both were; partial answers are not counted as fully correct.
+In one of four reviewed larger-cap cases, graph and Isthmus answered the
+reference question correctly while hybrid and the window abstained; the
+other three cases were correctness-indeterminate.
 
-Gold-document hit is measured on 73 answerable questions; passage-word recall
-uses the 68 reference passages verified in their source documents.
-
-Natural context words per query (bars are scaled to about 75 words):
-
-```text
-Standard search   ####################  1,505
-Isthmus marginal  ##########              724
-```
-
-That is about 52% fewer context words, with an 11-point lower gold-document
-hit rate and 4.7 points lower passage-word recall. The compact context is a
-meaningful efficiency result worth investigating, not a free improvement in
-retrieval quality.
-
-In the separate answer-quality comparison, standard search and Isthmus
-marginal coverage both averaged **3.30/4 correctness**. However, those answers
-were generated from equal-sized contexts, clipped to the same word count per
-question. This tests answer quality at controlled context size; it does not
-measure generation-token or API-cost savings from the natural 724-word output.
-That requires a separate end-to-end cost measurement using each method's
-unclipped context.
-
-### Answer quality at equal context sizes
-
-| Method | Accuracy (0–4) | Completeness (0–4) | Supported by sources (0–4) | Correctly said “not in document” |
+| Context condition | Hybrid | Window | Graph | Isthmus |
 |---|---:|---:|---:|---:|
-| Standard search | 3.30 | **3.45** | **2.89** | 8% |
-| Add nearby passages | 3.00 | 3.14 | 2.59 | **21%** |
-| Isthmus (fixed-target selection) | 3.30 | 3.38 | 2.56 | 12% |
-| Isthmus (marginal-coverage selection) | 3.30 | 3.42 | 2.61 | 0% |
+| Matched-cap mean serialized evidence tokens | 860 | 865 | 879 | 872 |
+| Matched-cap exact evidence recall | 13.3% | 3.3% | 3.3% | 3.3% |
+| Larger-cap mean serialized evidence tokens | 3,961 | 4,081 | 3,815 | 2,238 |
+| Larger-cap exact evidence recall | 18.3% | 18.3% | 26.7% | 26.7% |
 
-**The main finding:** marginal coverage returned about 52% less natural
-context, while tying standard search on correctness in the equal-sized answer
-test. The tradeoff was lower gold-document hit rate and source-support scores.
-This is a promising compact-retrieval result, not proof that the natural
-shorter context preserves answer quality or lowers generation cost. Marginal
-coverage did not refuse any unanswerable question in this sample.
+Recall averages ten answerable/mixed cases with reference evidence; exact
+text matching is only a retrieval proxy. Equal caps did not produce identical
+token counts: within-question matched spreads reached 70 tokens. Graph
+packages reuse the full pipeline's candidate and fallback behavior, so the
+graph arm is not a pure graph-only intervention. The validation split has
+been used before. These tiny samples, ambiguous questions, and a single
+assistant reviewer cannot establish a winner or statistical significance.
+Generation used the raw answer path rather than production citation
+validation; citation support and reference correctness were reviewed
+separately.
 
-Scores range from 0 to 4, with higher being better. “Correctly said not in
-document” is the share of unanswerable questions where the model did not guess.
+The pilot used 96 GPT-4o-mini calls, with an estimated cost of **$0.03779**;
+including the eight-call smoke test, the estimate is **$0.04145**. Estimates
+are not billed charges and exclude taxes and local compute. No judge-model
+API calls were used in this pilot.
+[Methodology and review](docs/cross-domain-evaluation.md#controlled-question-only-qasper-pilot)
+· [Review summary](evaluation/results/qasper-controlled-review-summary.json)
 
-This was a 100-question test, and the same AI model wrote and scored answers.
-The results need more testing and human review before drawing broad
-conclusions.
+### QASPER: four RAG systems at matched context sizes
 
-### Detailed numbers for technical readers
+This comparison used 100 test questions: 80 answerable, 10 mixed and 10
+unanswerable. Every system received the **designated paper title** as well as
+the question while searching the indexed corpus. It is therefore paper-aware,
+not question-only open-corpus retrieval. The sample excluded an earlier
+30-question QA sample, but the broader test split had already been used.
 
-RepLiQA's `repliqa_4` split has 17,950 questions across 3,590 documents. The
-full split was indexed into 73,095 chunks. In the 100-question sample, 73
-questions were answerable; 68 of those had a reference passage verified in
-the source document. The answerability label follows RepLiQA's rule that
-`long_answer == "NA"` means unanswerable.
+Each arm received the same context word count for each question, capped at
+800 words; actual matched contexts ranged from 723 to 800 words. Word matching
+is not exact model-token matching. Dense embeddings and the cross-encoder
+reranker ran locally. GPT-4o-mini generated answers and a separate GPT-4o
+judge evaluated randomized arm labels.
 
-Each document was tagged with its RepLiQA topic as a sector, and all sectors
-were kept in one shared search index. Search first looked across the full
-index, then used sector scores to select candidate documents; this was not a
-test of separate databases for each sector. The full Isthmus pipeline is
-represented by the fixed-target and marginal-coverage rows below: both run
-global retrieval, sector scoring, graph evidence expansion, and document
-selection, with a different selection policy. “Sector + graph” is a component
-comparison, not the full pipeline. In this sample, adding sector selection to
-graph search did not change the retrieval scores.
-
-“Gold-document hit” means retrieval found an expected source document.
-“Exact passage found” and “passage words recovered” measure whether the
-annotated answer passage appeared in retrieved text. Context size is the
-average whitespace-delimited word and document count.
-
-The evaluator also reports lexical passage-token precision and recovered gold
-passage tokens per 1,000 context tokens. Those overlap metrics are lexical
-proxies, not proof that the retrieved text semantically supports an answer.
-
-| Retrieval method | Gold-document hit | Exact passage found | Passage words recovered | Mean context words | Mean documents |
+| System | Gold paper in context /100 | Evidence recall | Judge correct /90 | Valid citation format /100 | Median retrieval / generation |
 |---|---:|---:|---:|---:|---:|
-| Standard search (top-k) | 91.8% | 82.4% | 86.2% | 1,505 | 18.98 |
-| Fixed window | 91.8% | **85.3%** | **88.7%** | 3,639 | 18.98 |
-| Adaptive graph | 84.9% | 82.4% | 83.0% | 2,746 | 4.98 |
-| Sector + graph | 84.9% | 82.4% | 83.0% | 2,746 | 4.98 |
-| Isthmus (fixed-target selection) | 84.9% | 83.8% | 84.5% | 1,928 | 3.00 |
-| Isthmus (marginal-coverage selection) | 80.8% | 80.9% | 81.5% | **724** | **1.02** |
+| Dense top-k | 98 | 18.5% | 34 | 90 | 95 ms / 1,845 ms |
+| Hybrid BM25 + vector | 100 | 20.6% | 33 | 91 | 408 ms / 1,723 ms |
+| Hybrid + cross-encoder | 100 | 17.7% | 33 | 92 | 3,164 ms / 1,698 ms |
+| Isthmus | 97 | 21.9% | 40 | 90 | 459 ms / 1,559 ms |
 
-The separate Docugami test covered 171 questions about 77 PDFs. It matches
-retrieved document names to expected names; it does not score answer
-correctness.
+Evidence recall is mean exact normalized evidence-text recall across the 87
+answerable/mixed cases with mapped evidence; it is not answer accuracy. The
+paired Isthmus-minus-hybrid difference was **+1.3 percentage points**, with a
+95% bootstrap interval of **−7.8 to +10.6**. For gold-paper hit across the 90
+answerable/mixed cases, the difference was **−3.3 points** (interval −7.8 to
+0.0). These intervals resample questions, not papers, and do not account for
+test-set reuse.
 
-| Retrieval method | Document recall | Document F1 | Mean context words |
+The judge counts are **provisional model labels**, not validated accuracy.
+Spot checks found false-positive, false-negative and citation-support errors.
+The ten paper-scoped unanswerable cases were marked indeterminate for
+reference correctness and excluded from the /90 counts. Citation-format
+validity only checks for known source IDs, not whether the text supports an
+answer. This experiment measured raw generated answers, not the production
+two-call validation path. Latencies are warm-cache CPU and API measurements
+on one machine, not production throughput.
+
+**Cost of this historical experiment:** 400 GPT-4o-mini generation calls
+were estimated at **$0.12880**; 100 GPT-4o judge calls were estimated at
+**$0.84211**. The comparison total was **$0.97091**; with its separate smoke
+test and connectivity check, the combined estimate was **$0.98342**. These
+are undiscounted estimates, not billed charges, and exclude taxes and local
+compute. The $0.98 was **not** the cost of GPT-4o-mini alone.
+
+[Methodology and limitations](docs/cross-domain-evaluation.md#four-arm-paper-aware-qasper-comparison)
+· [Context-only summary](evaluation/results/qasper-context-comparison-2026-12-01.json)
+
+### QASPER: full retrieval test
+
+The full corpus contains 1,585 papers. The retrieval evaluation covered
+1,309 answerable or mixed test questions with evidence mapped exactly to
+source paragraphs. These are retrieval results, not answer-quality scores:
+
+| Natural, unequal context | Gold-paper hit | Evidence-item recall | Complete evidence set | Mean context words |
+|---|---:|---:|---:|---:|
+| Hybrid | 44.8% | 17.0% | 11.1% | 1,676 |
+| Isthmus | 21.7% | 15.4% | 12.1% | 824 |
+
+At the same per-question word budget, averaging 803 words, Isthmus had
+**+1.50 points** evidence-item recall (paired 95% interval +0.04 to +2.91)
+and **+2.98 points** complete evidence-set recall (+1.53 to +4.43), but
+**−16.73 points** gold-paper hit (−18.79 to −14.67) relative to hybrid.
+The separate paper-aware experiment above supplies the title and is not
+directly comparable.
+
+Increasing candidate depth to 60 improved hybrid paper hit but did not
+reliably improve the full pipeline. Validation ablations did not justify
+changing the default selector at comparable context size.
+[Details and reproducibility](docs/qasper-evaluation.md).
+
+### BEIR: cross-domain document retrieval
+
+Document hit@10 for hybrid's ranked results versus documents in Isthmus's
+selected context:
+
+| Dataset | Test questions | Hybrid | Isthmus context |
 |---|---:|---:|---:|
-| Standard search (top-k) | **94.6%** | **47.4%** | 4,255 |
-| Fixed document selection | 32.2% | 35.3% | 4,468 |
-| Smallest useful context | 32.2% | 35.4% | 1,827 |
+| SciFact | 300 | 84.7% | 57.3% |
+| NFCorpus | 323 | 71.8% | 45.5% |
+| ArguAna | 1,406 | 81.4% | 26.7% |
 
-## Data sources and reports
+These contexts were **not size-matched**, and selected-context ordering is
+not a conventional ranking. In ArguAna, 513 queries exceeded the embedding
+model's input limit and five positive labels named documents absent from the
+corpus. The experiment indicates a selection/recall tradeoff, not an
+answer-quality comparison. [Scoring and limitations](docs/cross-domain-evaluation.md#beir-retrieval).
 
-- [Docugami KG-RAG-datasets](https://github.com/docugami/KG-RAG-datasets) —
-  used for a document-search test on 77 PDFs and 171 questions.
-- [ServiceNow RepLiQA](https://huggingface.co/datasets/ServiceNow/repliqa) —
-  used for the question-answer test. I indexed the full `repliqa_4` split and
-  reviewed a 100-question sample.
+### RepLiQA: compact context and answer QA
 
+This earlier **dense-vector-only** run sampled 100 questions from an index
+covering 3,590 documents. It is not a controlled evaluation of the current
+hybrid default. Gold-document hit uses 73 answerable questions; passage-word
+recall uses 68 reference passages verified in their source documents.
 
-Reports:
+| Natural context metric | Dense top-k | Isthmus marginal |
+|---|---:|---:|
+| Mean context words | 1,505 | 724 |
+| Mean documents | 18.98 | 1.02 |
+| Gold-document hit | 91.8% | 80.8% |
+| Reference passage words recovered | 86.2% | 81.5% |
 
-- [RepLiQA evaluation summary](docs/repliqa-evaluation.md)
-- [Full RepLiQA results (JSON)](evaluation/results/repliqa-4-gpt4o-mini-qa.json)
-- [RepLiQA answers for human review (CSV)](evaluation/results/repliqa-4-gpt4o-mini-qa.human-review.csv)
-- [Docugami evaluation report](docs/docugami-evaluation.md)
-- [Docugami passage review](docs/docugami-passage-review.md)
+In a separate equal-word-context answer test, both scored 3.30/4 correctness
+on 64 answerable questions. The same GPT-4o-mini model generated and judged
+the answers; top-k had higher model-scored citation support, and marginal
+selection abstained on none of the sampled unanswerable questions. Equal
+context does **not** measure the cost or answer quality of the shorter
+natural output. [Full RepLiQA report](docs/repliqa-evaluation.md).
 
-## Code map
+### Docugami: document and passage checks
 
-- `src/isthmus/` — retrieval pipeline, indexing, parsing, sector selection,
-  graph expansion, answer generation, and user-facing interfaces.
-- `src/isthmus/evaluation/` — reusable benchmark runners, datasets, and metrics.
-- `evaluation/` — dataset-specific RepLiQA and Docugami evaluation scripts.
-- `tests/` — automated checks for the package and evaluation tools.
+The current three-arm comparison covered 171 eligible questions about SEC
+filings, from an index of 77 PDFs. It matches retrieved document filenames to
+source patterns, not answer-supporting passages. Two PDFs could not be parsed,
+so 24 questions were excluded.
 
-Each Python file and function has a short docstring describing its purpose.
+| Method | Document recall | Document F1 | Mean natural context words |
+|---|---:|---:|---:|
+| Dense top-k | 94.6% | 47.4% | 4,255 |
+| Isthmus fixed-target | 32.2% | 35.3% | 4,468 |
+| Isthmus marginal | 32.2% | 35.4% | 1,827 |
+
+The document metrics above were calculated after all three contexts were
+matched per question, averaging 1,826 words; the last column describes their
+**natural, unmatched** output. Marginal selection was compact but missed
+many expected filename patterns. A seven-question matched-context answer pilot
+favored the selective arms according to GPT-4o-mini, but its assistant-authored
+labels and same-model judge were not independently reviewed.
+
+An earlier audit found 69.4% of word-based chunks exceeded MiniLM's 256-token
+limit. Token-aware re-indexing produced no chunks over that limit. A separate
+historical sector-selector test changed document F1 by only +0.01 points while
+adding about 1.36 seconds median latency for the LLM selector. These are
+single-experiment observations, not general guarantees.
+[Docugami report](docs/docugami-evaluation.md)
+· [Passage review](docs/docugami-passage-review.md).
+
+### CRAG: citation prompt smoke test
+
+On a 10-question public example, reinforcing the citation instruction
+increased citation-bearing answers from 0/20 to 10/20 on the same examples.
+This is a small, unheld-out prompt ablation, not a measure of citation
+support or an official CRAG score. The model judge made errors.
+[CRAG details](docs/cross-domain-evaluation.md#crag-answer-quality-smoke-test).
+
+</details>
+
+## What remains
+
+1. Obtain independent, blinded human labels for answer correctness,
+   claim-level citation support and abstention; audit the model judges against
+   them. Generate a review packet locally from authorized source material.
+2. Test less aggressive selection and candidate depth on validation data,
+   including multi-document questions, before changing defaults.
+3. Repeat question-only, cross-domain comparisons with enough unambiguous
+   questions and independent review, measuring matched- and larger-context
+   end-to-end answer quality, token usage and cost.
+4. Evaluate exception links with both positive and missed examples; test
+   segmented long-query handling on realistic queries and investigate difficult
+   PDF extraction.
+5. Test actual technical manuals and clinical guidelines, rather than treating
+   support notes or health FAQs as equivalents. Replicate promising gains on
+   held-out documents with comparable actual token usage.
+
+These are proposed next steps, not completed or proven improvements.
+
+## Reproduce the targeted evaluation
+
+The local comparison runs without an LLM provider or API key. It requires the
+benchmark dependencies, the pinned source dataset and cached ONNX MiniLM and
+`tiktoken` encoding files. The recorded runs used Python 3.14 on CPU. The
+model and tokenizer may need to be downloaded before an offline run.
+First install the dependencies in [Run locally](#run-locally), then obtain the
+[PrivacyQA test file](https://raw.githubusercontent.com/AbhilashaRavichander/PrivacyQA_EMNLP/master/data/policy_test_data.csv)
+and save it as `data\benchmarks\privacyqa\policy_test_data.csv`. The runner
+checks the input SHA-256 and rejects a different version.
+
+From the repository root in PowerShell, generate and verify an 80-case report:
+
+```powershell
+$env:HF_HUB_OFFLINE = '1'
+$env:TRANSFORMERS_OFFLINE = '1'
+$env:HF_HUB_DISABLE_TELEMETRY = '1'
+python -m evaluation.evidence_domains --domain privacy `
+  --report evaluation\results\privacy-reproduction.json
+python -m evaluation.evidence_domains --domain privacy `
+  --report evaluation\results\privacy-reproduction.json --verify
+```
+
+Verification checks source identity, content hashes, token caps and recomputed
+metrics. Use a **new** report path for another run. A partial `--case-limit`
+run cannot be verified as a complete report. For the other domains, obtain the source files and place them
+at these paths:
+
+| Domain | Source | Required local input |
+|---|---|---|
+| `finance` | [FinQA public test](https://github.com/czyssrs/FinQA) | `data\benchmarks\finqa\test.json` |
+| `technical` | [TechQA-RAG-Eval](https://huggingface.co/datasets/nvidia/TechQA-RAG-Eval) | `data\benchmarks\techqa-rag\train.json` |
+| `regulatory` | [ObliQA-MP test](https://huggingface.co/datasets/RegNLP/ObliQA-MP) and [structured documents](https://github.com/RegNLP/ObliQADataset) | `data\benchmarks\obliqa\test.json` and `data\benchmarks\obliqa\documents.zip` |
+| `medical` | [MedQuAD repository archive](https://github.com/abachaa/MedQuAD) | `data\benchmarks\medquad\medquad.zip` |
+| Contracts | [ContractNLI](https://stanfordnlp.github.io/contract-nli/) test split | `data\benchmarks\contract-nli\test.json` |
+
+Change `--domain` and the report path for each domain; contracts use
+`python -m evaluation.contract_retrieval_only` instead of `evidence_domains`
+and do not take a `--domain` argument.
+Input locations and pinned hashes are defined in
+[`evidence_domains.py`](evaluation/evidence_domains.py) and
+[`contract_retrieval_only.py`](evaluation/contract_retrieval_only.py).
+See the [full evaluation protocol](docs/cross-domain-evaluation.md#local-multi-domain-context-comparison)
+for sources, sampling and limitations. Check dataset and source-document
+rights before redistribution; saved reports contain retrieved text.
 
 ## Run locally
 
-For developers, with Python 3.11 or newer:
+Python 3.11 or newer is required. From PowerShell:
 
 ```powershell
 git clone https://github.com/gahanlal/isthmus-rag.git
@@ -258,9 +508,77 @@ python -m pytest
 streamlit run frontend\streamlit_app.py
 ```
 
-Add any provider keys to a local `.env` file and never commit them. AI provider
-requests may incur charges and send document text to that provider. The local
-HTTP API has no authentication; do not expose it publicly.
+The UI and CLI require an OpenAI-compatible **embedding endpoint and model
+ID**. Configure `ISTHMUS_EMBEDDING_MODEL` and the endpoint's key in a local
+`.env` file; use `ISTHMUS_ANSWER_MODEL=gpt-4o-mini` for GPT-4o-mini answers.
+Never commit provider keys.
+GPT-4o-mini is a text-generation model and does
+[not support the embeddings endpoint](https://platform.openai.com/docs/models/gpt-4o-mini);
+it cannot by itself replace the embedding component. The official model page
+currently marks GPT-4o-mini deprecated, so check provider availability before
+relying on it. API calls may incur charges and send document text to the
+provider. The local HTTP API has no authentication; do not expose it publicly.
 
-For implementation and evaluation details, see the files linked above and the
-[`docs`](docs) folder.
+The recorded QASPER evaluation used Python 3.14 and CPU ONNX because the
+Python 3.11 ONNX/Chroma stack crashed on that machine; this is not a general
+Python 3.11 compatibility conclusion. Benchmark datasets, indexes and
+models must be prepared separately; see the linked evaluation guides.
+For programmatic use, `PipelineConfig(long_query_strategy="segment")` enables
+the experimental long-query path with a token-aware embedding provider. It
+retains the full lexical query and rejects inputs needing more than eight
+segments; the default remains `error`. See the
+[validation details](docs/cross-domain-evaluation.md#synthetic-long-query-validation).
+
+**Historical runner warning:** the four-arm comparison script currently
+specifies GPT-4o as its judge. Do not start a new run expecting GPT-4o-mini
+only without first changing that configuration; existing reports retain
+their original model settings and costs. Using GPT-4o-mini for a future judge
+would be a different experiment and still requires independent validation.
+
+## Reports and data
+
+- [QASPER retrieval methodology](docs/qasper-evaluation.md) ·
+  [Full retrieval results](evaluation/results/qasper-retrieval-2026-11-30.json) ·
+  [Validation funnel](evaluation/results/qasper-funnel-validation.json)
+- [Cross-domain and answer-QA methodology](docs/cross-domain-evaluation.md) ·
+  [Context-only recheck](evaluation/results/qasper-context-comparison-2026-12-01.json) ·
+  [Long-query stress test](evaluation/results/long-query-nfcorpus-dev.json)
+- Targeted aggregate results: [contracts](evaluation/results/contract-nli-retrieval-only-test-aggregate.json) ·
+  [privacy](evaluation/results/privacy-retrieval-only-aggregate.json) ·
+  [finance](evaluation/results/finance-retrieval-only-aggregate.json) ·
+  [technical support](evaluation/results/technical-retrieval-only-filtered-aggregate.json) ·
+  [regulation](evaluation/results/regulatory-retrieval-only-aggregate.json) ·
+  [health FAQs](evaluation/results/medical-retrieval-only-aggregate.json).
+  Per-case source excerpts are not included; reproduce them locally.
+- [RepLiQA report](docs/repliqa-evaluation.md) ·
+  [Results](evaluation/results/repliqa-4-gpt4o-mini-qa.json) ·
+  [Human-review CSV](evaluation/results/repliqa-4-gpt4o-mini-qa.human-review.csv)
+- [Docugami report](docs/docugami-evaluation.md) ·
+  [Passage review](docs/docugami-passage-review.md)
+
+Datasets: [QASPER](https://huggingface.co/datasets/allenai/qasper),
+[BEIR](https://github.com/beir-cellar/beir),
+[RepLiQA](https://huggingface.co/datasets/ServiceNow/repliqa),
+[Docugami KG-RAG-datasets](https://github.com/docugami/KG-RAG-datasets), and
+the public example from [CRAG](https://github.com/facebookresearch/CRAG).
+Targeted evaluations use [ContractNLI](https://stanfordnlp.github.io/contract-nli/),
+[PrivacyQA](https://github.com/AbhilashaRavichander/PrivacyQA_EMNLP),
+[FinQA](https://github.com/czyssrs/FinQA),
+[TechQA-RAG-Eval](https://huggingface.co/datasets/nvidia/TechQA-RAG-Eval),
+[ObliQA-MP](https://huggingface.co/datasets/RegNLP/ObliQA-MP), and
+[MedQuAD](https://github.com/abachaa/MedQuAD).
+Check each dataset's license before use or redistribution; CRAG is CC BY-NC
+4.0 and source webpages may have separate rights.
+
+## Code map
+
+- [`src/isthmus/`](src/isthmus) — indexing, hybrid search, graph expansion,
+  selection, generation, CLI and API.
+- [`src/isthmus/evaluation/`](src/isthmus/evaluation) — reusable evaluation
+  datasets, metrics and runners.
+- [`evaluation/`](evaluation) — dataset-specific benchmark scripts.
+- [`frontend/`](frontend) — Streamlit interface.
+- [`tests/`](tests) — automated checks; these are not a substitute for
+  benchmark review.
+- [Ingestion and index compatibility](docs/ingestion.md) — document
+  identity, sectors and token-aware chunking.

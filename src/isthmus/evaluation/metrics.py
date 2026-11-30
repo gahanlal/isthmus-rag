@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from isthmus.evaluation.baselines import BaselineResult
 from isthmus.evaluation.dataset import EvaluationCase
@@ -21,7 +21,11 @@ class CaseMetrics:
     document_f1: float
     chunks_retrieved: int
     context_tokens: int
+    gold_evidence_token_precision: float
+    gold_evidence_token_recall: float
+    gold_evidence_tokens_per_1000_context_tokens: float
     latency_ms: float
+    stage_latency_ms: dict[str, float] = field(default_factory=dict)
 
 
 def score_case(
@@ -45,6 +49,15 @@ def score_case(
         bool(required_chunks & retrieved_chunks)
         for required_chunks in requirements.values()
     ) / len(requirements)
+    context_tokens = sum(chunk.token_count for chunk in result.chunks)
+    gold_evidence_tokens = sum(
+        index.chunks[chunk_id].token_count
+        for chunk_id in case.evidence_chunk_ids
+    )
+    recovered_gold_evidence_tokens = sum(
+        index.chunks[chunk_id].token_count
+        for chunk_id in case.evidence_chunk_ids & retrieved_chunks
+    )
     gold_documents = set(case.supporting_document_ids)
     if not gold_documents:
         gold_documents = {
@@ -70,8 +83,21 @@ def score_case(
         document_recall=recall,
         document_f1=f1,
         chunks_retrieved=len(retrieved_chunks),
-        context_tokens=sum(chunk.token_count for chunk in result.chunks),
+        context_tokens=context_tokens,
+        gold_evidence_token_precision=(
+            recovered_gold_evidence_tokens / context_tokens
+            if context_tokens else 0.0
+        ),
+        gold_evidence_token_recall=(
+            recovered_gold_evidence_tokens / gold_evidence_tokens
+            if gold_evidence_tokens else 0.0
+        ),
+        gold_evidence_tokens_per_1000_context_tokens=(
+            recovered_gold_evidence_tokens / context_tokens * 1000
+            if context_tokens else 0.0
+        ),
         latency_ms=result.latency_ms,
+        stage_latency_ms=result.stage_latency_ms,
     )
 
 

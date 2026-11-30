@@ -1,0 +1,297 @@
+{
+  "source_sha256": "8d34d6ba129f0b4f7214de1a7692f80ea1412bfdc2a4aa6180276091f3242c58",
+  "dataset_revision": "06806e4608976fc2fac0a090ac425d5b2b29caf4",
+  "method": "Saved paper-aware contexts; recomputed exact normalized evidence-text metrics from the indexed corpus; no API calls.",
+  "limitations": "Stratified reused QASPER test sample, not population proportional; question bootstrap ignores shared papers; multiple comparisons are exploratory; evidence text matching is not semantic support or answer correctness.",
+  "summary": {
+    "question_count": 100,
+    "paper_count": 88,
+    "answerability": {
+      "answerable": 80,
+      "mixed": 10,
+      "unanswerable": 10
+    },
+    "mean_context_words": 798.85,
+    "arms": {
+      "dense": {
+        "document_hit": {
+          "cases": 100,
+          "mean": 0.98
+        },
+        "document_precision": {
+          "cases": 100,
+          "mean": 0.2624173881673882
+        },
+        "evidence_item_recall": {
+          "cases": 87,
+          "mean": 0.1848111658456486
+        },
+        "complete_evidence_set": {
+          "cases": 87,
+          "mean": 0.10344827586206896
+        },
+        "gold_evidence_word_precision": {
+          "cases": 87,
+          "mean": 0.038807471264367815
+        }
+      },
+      "hybrid": {
+        "document_hit": {
+          "cases": 100,
+          "mean": 1.0
+        },
+        "document_precision": {
+          "cases": 100,
+          "mean": 0.31355555555555553
+        },
+        "evidence_item_recall": {
+          "cases": 87,
+          "mean": 0.2059113300492611
+        },
+        "complete_evidence_set": {
+          "cases": 87,
+          "mean": 0.12643678160919541
+        },
+        "gold_evidence_word_precision": {
+          "cases": 87,
+          "mean": 0.03885057471264368
+        }
+      },
+      "hybrid_rerank": {
+        "document_hit": {
+          "cases": 100,
+          "mean": 1.0
+        },
+        "document_precision": {
+          "cases": 100,
+          "mean": 0.33702777777777776
+        },
+        "evidence_item_recall": {
+          "cases": 87,
+          "mean": 0.17717569786535303
+        },
+        "complete_evidence_set": {
+          "cases": 87,
+          "mean": 0.09195402298850575
+        },
+        "gold_evidence_word_precision": {
+          "cases": 87,
+          "mean": 0.043419540229885055
+        }
+      },
+      "isthmus": {
+        "document_hit": {
+          "cases": 100,
+          "mean": 0.97
+        },
+        "document_precision": {
+          "cases": 100,
+          "mean": 0.97
+        },
+        "evidence_item_recall": {
+          "cases": 87,
+          "mean": 0.21884858436582574
+        },
+        "complete_evidence_set": {
+          "cases": 87,
+          "mean": 0.14942528735632185
+        },
+        "gold_evidence_word_precision": {
+          "cases": 87,
+          "mean": 0.04909107168407497
+        }
+      }
+    },
+    "isthmus_minus": {
+      "dense": {
+        "left_minus_right": "isthmus minus dense",
+        "paired_questions": 100,
+        "resamples": 2000,
+        "seed": 20261202,
+        "metrics": {
+          "document_hit": {
+            "paired_cases": 100,
+            "mean_delta": -0.01,
+            "ci95": [
+              -0.05,
+              0.02
+            ],
+            "wins": 1,
+            "ties": 97,
+            "losses": 2
+          },
+          "document_precision": {
+            "paired_cases": 100,
+            "mean_delta": 0.7075826118326118,
+            "ci95": [
+              0.657700477994228,
+              0.7524648268398269
+            ],
+            "wins": 93,
+            "ties": 5,
+            "losses": 2
+          },
+          "evidence_item_recall": {
+            "paired_cases": 87,
+            "mean_delta": 0.034037418520177144,
+            "ci95": [
+              -0.0555967930536896,
+              0.11697964870378666
+            ],
+            "wins": 19,
+            "ties": 50,
+            "losses": 18
+          },
+          "complete_evidence_set": {
+            "paired_cases": 87,
+            "mean_delta": 0.04597701149425287,
+            "ci95": [
+              -0.034482758620689655,
+              0.12643678160919541
+            ],
+            "wins": 8,
+            "ties": 75,
+            "losses": 4
+          },
+          "gold_evidence_word_precision": {
+            "paired_cases": 87,
+            "mean_delta": 0.010283600419707158,
+            "ci95": [
+              -0.011179956896551725,
+              0.03189645782658463
+            ],
+            "wins": 19,
+            "ties": 50,
+            "losses": 18
+          }
+        }
+      },
+      "hybrid": {
+        "left_minus_right": "isthmus minus hybrid",
+        "paired_questions": 100,
+        "resamples": 2000,
+        "seed": 20261202,
+        "metrics": {
+          "document_hit": {
+            "paired_cases": 100,
+            "mean_delta": -0.03,
+            "ci95": [
+              -0.07,
+              0.0
+            ],
+            "wins": 0,
+            "ties": 97,
+            "losses": 3
+          },
+          "document_precision": {
+            "paired_cases": 100,
+            "mean_delta": 0.6564444444444445,
+            "ci95": [
+              0.6001016865079365,
+              0.706827380952381
+            ],
+            "wins": 90,
+            "ties": 7,
+            "losses": 3
+          },
+          "evidence_item_recall": {
+            "paired_cases": 87,
+            "mean_delta": 0.012937254316564662,
+            "ci95": [
+              -0.08075552321241977,
+              0.10291834602179431
+            ],
+            "wins": 17,
+            "ties": 54,
+            "losses": 16
+          },
+          "complete_evidence_set": {
+            "paired_cases": 87,
+            "mean_delta": 0.022988505747126436,
+            "ci95": [
+              -0.05747126436781609,
+              0.10373563218390805
+            ],
+            "wins": 9,
+            "ties": 71,
+            "losses": 7
+          },
+          "gold_evidence_word_precision": {
+            "paired_cases": 87,
+            "mean_delta": 0.010240496971431296,
+            "ci95": [
+              -0.010756894763199314,
+              0.03227155172413793
+            ],
+            "wins": 19,
+            "ties": 52,
+            "losses": 16
+          }
+        }
+      },
+      "hybrid_rerank": {
+        "left_minus_right": "isthmus minus hybrid_rerank",
+        "paired_questions": 100,
+        "resamples": 2000,
+        "seed": 20261202,
+        "metrics": {
+          "document_hit": {
+            "paired_cases": 100,
+            "mean_delta": -0.03,
+            "ci95": [
+              -0.07,
+              0.0
+            ],
+            "wins": 0,
+            "ties": 97,
+            "losses": 3
+          },
+          "document_precision": {
+            "paired_cases": 100,
+            "mean_delta": 0.6329722222222223,
+            "ci95": [
+              0.5768965277777778,
+              0.6845224206349207
+            ],
+            "wins": 89,
+            "ties": 8,
+            "losses": 3
+          },
+          "evidence_item_recall": {
+            "paired_cases": 87,
+            "mean_delta": 0.041672886500472704,
+            "ci95": [
+              -0.048107304572821814,
+              0.12843552520276658
+            ],
+            "wins": 17,
+            "ties": 58,
+            "losses": 12
+          },
+          "complete_evidence_set": {
+            "paired_cases": 87,
+            "mean_delta": 0.05747126436781609,
+            "ci95": [
+              -0.022988505747126436,
+              0.13793103448275862
+            ],
+            "wins": 10,
+            "ties": 72,
+            "losses": 5
+          },
+          "gold_evidence_word_precision": {
+            "paired_cases": 87,
+            "mean_delta": 0.005671531454189917,
+            "ci95": [
+              -0.015808353603281346,
+              0.02735685243477846
+            ],
+            "wins": 18,
+            "ties": 57,
+            "losses": 12
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,1289 @@
+{
+  "description": "Aggregate-only results; per-case source excerpts omitted.",
+  "config": {
+    "domain": "technical",
+    "data_sha256": "69d97231509482ed6bd5ec1c4bc0607acb82a88d11169eb8383592d0ca8b93c7",
+    "seed": 20261207,
+    "sample_size": 80,
+    "modes": {
+      "cap_256": 256,
+      "cap_512": 512,
+      "cap_1024": 1024,
+      "cap_2048": 2048,
+      "cap_4096": 4096
+    },
+    "arms": [
+      "single",
+      "hybrid",
+      "window",
+      "window_budgeted",
+      "document",
+      "isthmus",
+      "budgeted",
+      "budgeted_qualifiers"
+    ],
+    "model_calls": 0,
+    "pipeline": {
+      "global_top_k": 3,
+      "sector_threshold": 0.75,
+      "fallback_sector_margin": 0.1,
+      "candidate_document_pool": 5,
+      "fallback_document_pool": 10,
+      "target_documents": 3,
+      "max_selected_documents": 5,
+      "document_selection_policy": "marginal_coverage",
+      "minimum_marginal_coverage": 0.05,
+      "context_selection_policy": "marginal_gain",
+      "global_token_budget": 4500,
+      "traversal": {
+        "max_seeds_per_document": null,
+        "max_nodes": 40,
+        "max_depth": 6,
+        "max_low_similarity_bridges": 2,
+        "max_backward": 12,
+        "max_forward": 12,
+        "max_tokens_per_document": 1800,
+        "include_threshold": 0.62,
+        "qualifies_threshold": 0.42,
+        "use_qualifies": true,
+        "follow_qualifiers_without_intent": false
+      },
+      "retrieval_mode": "hybrid",
+      "long_query_strategy": "error"
+    },
+    "budget_scope": "tiktoken count of serialized evidence JSON including metadata",
+    "noise_proxy": "fraction of retrieved words outside annotated evidence; not necessarily irrelevant"
+  },
+  "summary": {
+    "cap_256": {
+      "arms": {
+        "single": {
+          "cases": 80,
+          "mean_evidence_tokens": 224.3875,
+          "mean_annotated_span_recall": 0.225,
+          "all_annotated_spans_recovered": 18,
+          "mean_unannotated_word_fraction": 0.8119013421982222,
+          "unannotated_word_fraction_micro": 0.8090080570598336,
+          "complete_documents": 2
+        },
+        "hybrid": {
+          "cases": 80,
+          "mean_evidence_tokens": 235.4625,
+          "mean_annotated_span_recall": 0.225,
+          "all_annotated_spans_recovered": 18,
+          "mean_unannotated_word_fraction": 0.8125768568701893,
+          "unannotated_word_fraction_micro": 0.810814332247557,
+          "complete_documents": 2
+        },
+        "window": {
+          "cases": 80,
+          "mean_evidence_tokens": 234.45,
+          "mean_annotated_span_recall": 0.2375,
+          "all_annotated_spans_recovered": 19,
+          "mean_unannotated_word_fraction": 0.8134827108806096,
+          "unannotated_word_fraction_micro": 0.8135288065843621,
+          "complete_documents": 2
+        },
+        "window_budgeted": {
+          "cases": 80,
+          "mean_evidence_tokens": 237.175,
+          "mean_annotated_span_recall": 0.225,
+          "all_annotated_spans_recovered": 18,
+          "mean_unannotated_word_fraction": 0.8125019361584762,
+          "unannotated_word_fraction_micro": 0.8104191147669408,
+          "complete_documents": 2
+        },
+        "document": {
+          "cases": 80,
+          "mean_evidence_tokens": 236.375,
+          "mean_annotated_span_recall": 0.2375,
+          "all_annotated_spans_recovered": 19,
+          "mean_unannotated_word_fraction": 0.8306088576696004,
+          "unannotated_word_fraction_micro": 0.8317948717948718,
+          "complete_documents": 2
+        },
+        "isthmus": {
+          "cases": 80,
+          "mean_evidence_tokens": 236.0,
+          "mean_annotated_span_recall": 0.2375,
+          "all_annotated_spans_recovered": 19,
+          "mean_unannotated_word_fraction": 0.8306088576696004,
+          "unannotated_word_fraction_micro": 0.8319241609018704,
+          "complete_documents": 2
+        },
+        "budgeted": {
+          "cases": 80,
+          "mean_evidence_tokens": 237.175,
+          "mean_annotated_span_recall": 0.225,
+          "all_annotated_spans_recovered": 18,
+          "mean_unannotated_word_fraction": 0.8125019361584762,
+          "unannotated_word_fraction_micro": 0.8110850897736144,
+          "complete_documents": 2
+        },
+        "budgeted_qualifiers": {
+          "cases": 80,
+          "mean_evidence_tokens": 237.175,
+          "mean_annotated_span_recall": 0.225,
+          "all_annotated_spans_recovered": 18,
+          "mean_unannotated_word_fraction": 0.8125019361584762,
+          "unannotated_word_fraction_micro": 0.8110850897736144,
+          "complete_documents": 2
+        }
+      },
+      "paired_vs_budgeted_qualifiers": {
+        "single": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": 0.0,
+            "bootstrap_95_percentile": [
+              0.0,
+              0.0
+            ],
+            "wins": 0,
+            "losses": 0,
+            "ties": 80
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": 0.0006005939602539382,
+            "bootstrap_95_percentile": [
+              -0.0005238571247234619,
+              0.0019717381669244584
+            ],
+            "wins": 5,
+            "losses": 2,
+            "ties": 73
+          }
+        },
+        "hybrid": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": 0.0,
+            "bootstrap_95_percentile": [
+              0.0,
+              0.0
+            ],
+            "wins": 0,
+            "losses": 0,
+            "ties": 80
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": -7.492071171316534e-05,
+            "bootstrap_95_percentile": [
+              -0.00023811683599419403,
+              1.3354700854698032e-05
+            ],
+            "wins": 1,
+            "losses": 1,
+            "ties": 78
+          }
+        },
+        "window": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": -0.0125,
+            "bootstrap_95_percentile": [
+              -0.075,
+              0.05
+            ],
+            "wins": 3,
+            "losses": 4,
+            "ties": 73
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": -0.0009807747221333943,
+            "bootstrap_95_percentile": [
+              -0.03430388788230403,
+              0.031039243864204813
+            ],
+            "wins": 6,
+            "losses": 6,
+            "ties": 68
+          }
+        },
+        "window_budgeted": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": 0.0,
+            "bootstrap_95_percentile": [
+              0.0,
+              0.0
+            ],
+            "wins": 0,
+            "losses": 0,
+            "ties": 80
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": 0.0,
+            "bootstrap_95_percentile": [
+              0.0,
+              0.0
+            ],
+            "wins": 0,
+            "losses": 0,
+            "ties": 80
+          }
+        },
+        "document": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": -0.0125,
+            "bootstrap_95_percentile": [
+              -0.075,
+              0.05
+            ],
+            "wins": 3,
+            "losses": 4,
+            "ties": 73
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": -0.018106921511124217,
+            "bootstrap_95_percentile": [
+              -0.047387911354614065,
+              0.005081700768162561
+            ],
+            "wins": 4,
+            "losses": 9,
+            "ties": 67
+          }
+        },
+        "isthmus": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": -0.0125,
+            "bootstrap_95_percentile": [
+              -0.075,
+              0.05
+            ],
+            "wins": 3,
+            "losses": 4,
+            "ties": 73
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": -0.018106921511124217,
+            "bootstrap_95_percentile": [
+              -0.047387911354614065,
+              0.005081700768162561
+            ],
+            "wins": 4,
+            "losses": 9,
+            "ties": 67
+          }
+        },
+        "budgeted": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": 0.0,
+            "bootstrap_95_percentile": [
+              0.0,
+              0.0
+            ],
+            "wins": 0,
+            "losses": 0,
+            "ties": 80
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": 0.0,
+            "bootstrap_95_percentile": [
+              0.0,
+              0.0
+            ],
+            "wins": 0,
+            "losses": 0,
+            "ties": 80
+          }
+        }
+      }
+    },
+    "cap_512": {
+      "arms": {
+        "single": {
+          "cases": 80,
+          "mean_evidence_tokens": 230.0125,
+          "mean_annotated_span_recall": 0.2625,
+          "all_annotated_spans_recovered": 21,
+          "mean_unannotated_word_fraction": 0.8093783954916643,
+          "unannotated_word_fraction_micro": 0.805851755526658,
+          "complete_documents": 2
+        },
+        "hybrid": {
+          "cases": 80,
+          "mean_evidence_tokens": 461.7125,
+          "mean_annotated_span_recall": 0.6375,
+          "all_annotated_spans_recovered": 51,
+          "mean_unannotated_word_fraction": 0.8040647894823645,
+          "unannotated_word_fraction_micro": 0.8129072945133488,
+          "complete_documents": 20
+        },
+        "window": {
+          "cases": 80,
+          "mean_evidence_tokens": 462.8625,
+          "mean_annotated_span_recall": 0.725,
+          "all_annotated_spans_recovered": 58,
+          "mean_unannotated_word_fraction": 0.7896583739134562,
+          "unannotated_word_fraction_micro": 0.801479228589203,
+          "complete_documents": 20
+        },
+        "window_budgeted": {
+          "cases": 80,
+          "mean_evidence_tokens": 464.9875,
+          "mean_annotated_span_recall": 0.675,
+          "all_annotated_spans_recovered": 54,
+          "mean_unannotated_word_fraction": 0.8057290981898048,
+          "unannotated_word_fraction_micro": 0.816692020467432,
+          "complete_documents": 20
+        },
+        "document": {
+          "cases": 80,
+          "mean_evidence_tokens": 465.6125,
+          "mean_annotated_span_recall": 0.7,
+          "all_annotated_spans_recovered": 56,
+          "mean_unannotated_word_fraction": 0.7973444903898745,
+          "unannotated_word_fraction_micro": 0.8114489669846935,
+          "complete_documents": 20
+        },
+        "isthmus": {
+          "cases": 80,
+          "mean_evidence_tokens": 465.4625,
+          "mean_annotated_span_recall": 0.7,
+          "all_annotated_spans_recovered": 56,
+          "mean_unannotated_word_fraction": 0.8000319903898745,
+          "unannotated_word_fraction_micro": 0.8149086179752207,
+          "complete_documents": 20
+        },
+        "budgeted": {
+          "cases": 80,
+          "mean_evidence_tokens": 464.5125,
+          "mean_annotated_span_recall": 0.675,
+          "all_annotated_spans_recovered": 54,
+          "mean_unannotated_word_fraction": 0.8007759509253723,
+          "unannotated_word_fraction_micro": 0.8117200965184419,
+          "complete_documents": 20
+        },
+        "budgeted_qualifiers": {
+          "cases": 80,
+          "mean_evidence_tokens": 464.525,
+          "mean_annotated_span_recall": 0.675,
+          "all_annotated_spans_recovered": 54,
+          "mean_unannotated_word_fraction": 0.8007759509253723,
+          "unannotated_word_fraction_micro": 0.8117849758787044,
+          "complete_documents": 20
+        }
+      },
+      "paired_vs_budgeted_qualifiers": {
+        "single": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": 0.4125,
+            "bootstrap_95_percentile": [
+              0.3125,
+              0.525
+            ],
+            "wins": 33,
+            "losses": 0,
+            "ties": 47
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": -0.008602444566292056,
+            "bootstrap_95_percentile": [
+              -0.038579854836406025,
+              0.022114119771002035
+            ],
+            "wins": 31,
+            "losses": 32,
+            "ties": 17
+          }
+        },
+        "hybrid": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": 0.0375,
+            "bootstrap_95_percentile": [
+              -0.05,
+              0.125
+            ],
+            "wins": 8,
+            "losses": 5,
+            "ties": 67
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": -0.003288838556992098,
+            "bootstrap_95_percentile": [
+              -0.022399920059810435,
+              0.014272114559233893
+            ],
+            "wins": 10,
+            "losses": 12,
+            "ties": 58
+          }
+        },
+        "window": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": -0.05,
+            "bootstrap_95_percentile": [
+              -0.125,
+              0.025
+            ],
+            "wins": 3,
+            "losses": 7,
+            "ties": 70
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": 0.011117577011916149,
+            "bootstrap_95_percentile": [
+              -0.009478573525055727,
+              0.032573887327935466
+            ],
+            "wins": 12,
+            "losses": 6,
+            "ties": 62
+          }
+        },
+        "window_budgeted": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": 0.0,
+            "bootstrap_95_percentile": [
+              0.0,
+              0.0
+            ],
+            "wins": 0,
+            "losses": 0,
+            "ties": 80
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": -0.004953147264432417,
+            "bootstrap_95_percentile": [
+              -0.01296685322788888,
+              9.134865654907287e-05
+            ],
+            "wins": 1,
+            "losses": 3,
+            "ties": 76
+          }
+        },
+        "document": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": -0.025,
+            "bootstrap_95_percentile": [
+              -0.1125,
+              0.0625
+            ],
+            "wins": 5,
+            "losses": 7,
+            "ties": 68
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": 0.0034314605354978226,
+            "bootstrap_95_percentile": [
+              -0.019840916645717487,
+              0.02686597782568398
+            ],
+            "wins": 16,
+            "losses": 10,
+            "ties": 54
+          }
+        },
+        "isthmus": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": -0.025,
+            "bootstrap_95_percentile": [
+              -0.1125,
+              0.0625
+            ],
+            "wins": 5,
+            "losses": 7,
+            "ties": 68
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": 0.000743960535497823,
+            "bootstrap_95_percentile": [
+              -0.02168293148562287,
+              0.023778894162069023
+            ],
+            "wins": 15,
+            "losses": 10,
+            "ties": 55
+          }
+        },
+        "budgeted": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": 0.0,
+            "bootstrap_95_percentile": [
+              0.0,
+              0.0
+            ],
+            "wins": 0,
+            "losses": 0,
+            "ties": 80
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": 0.0,
+            "bootstrap_95_percentile": [
+              0.0,
+              0.0
+            ],
+            "wins": 0,
+            "losses": 0,
+            "ties": 80
+          }
+        }
+      }
+    },
+    "cap_1024": {
+      "arms": {
+        "single": {
+          "cases": 80,
+          "mean_evidence_tokens": 230.0125,
+          "mean_annotated_span_recall": 0.2625,
+          "all_annotated_spans_recovered": 21,
+          "mean_unannotated_word_fraction": 0.8093783954916643,
+          "unannotated_word_fraction_micro": 0.805851755526658,
+          "complete_documents": 2
+        },
+        "hybrid": {
+          "cases": 80,
+          "mean_evidence_tokens": 605.5625,
+          "mean_annotated_span_recall": 0.775,
+          "all_annotated_spans_recovered": 62,
+          "mean_unannotated_word_fraction": 0.8209597081686961,
+          "unannotated_word_fraction_micro": 0.8359929551155467,
+          "complete_documents": 32
+        },
+        "window": {
+          "cases": 80,
+          "mean_evidence_tokens": 762.0875,
+          "mean_annotated_span_recall": 0.9125,
+          "all_annotated_spans_recovered": 73,
+          "mean_unannotated_word_fraction": 0.8280651620184237,
+          "unannotated_word_fraction_micro": 0.8537549407114624,
+          "complete_documents": 45
+        },
+        "window_budgeted": {
+          "cases": 80,
+          "mean_evidence_tokens": 763.4375,
+          "mean_annotated_span_recall": 0.8875,
+          "all_annotated_spans_recovered": 71,
+          "mean_unannotated_word_fraction": 0.829362729950625,
+          "unannotated_word_fraction_micro": 0.8549123646327144,
+          "complete_documents": 45
+        },
+        "document": {
+          "cases": 80,
+          "mean_evidence_tokens": 764.975,
+          "mean_annotated_span_recall": 0.9375,
+          "all_annotated_spans_recovered": 75,
+          "mean_unannotated_word_fraction": 0.8217638961015075,
+          "unannotated_word_fraction_micro": 0.8477232278508486,
+          "complete_documents": 45
+        },
+        "isthmus": {
+          "cases": 80,
+          "mean_evidence_tokens": 756.2625,
+          "mean_annotated_span_recall": 0.925,
+          "all_annotated_spans_recovered": 74,
+          "mean_unannotated_word_fraction": 0.8247600278319653,
+          "unannotated_word_fraction_micro": 0.8519265331170823,
+          "complete_documents": 43
+        },
+        "budgeted": {
+          "cases": 80,
+          "mean_evidence_tokens": 756.5,
+          "mean_annotated_span_recall": 0.9,
+          "all_annotated_spans_recovered": 72,
+          "mean_unannotated_word_fraction": 0.8246603617424118,
+          "unannotated_word_fraction_micro": 0.8517929694400282,
+          "complete_documents": 43
+        },
+        "budgeted_qualifiers": {
+          "cases": 80,
+          "mean_evidence_tokens": 756.075,
+          "mean_annotated_span_recall": 0.8875,
+          "all_annotated_spans_recovered": 71,
+          "mean_unannotated_word_fraction": 0.824861511167699,
+          "unannotated_word_fraction_micro": 0.8521021021021021,
+          "complete_documents": 43
+        }
+      },
+      "paired_vs_budgeted_qualifiers": {
+        "single": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": 0.625,
+            "bootstrap_95_percentile": [
+              0.5125,
+              0.725
+            ],
+            "wins": 50,
+            "losses": 0,
+            "ties": 30
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": 0.015483115676034633,
+            "bootstrap_95_percentile": [
+              -0.0207240563224249,
+              0.05344196539521116
+            ],
+            "wins": 31,
+            "losses": 41,
+            "ties": 8
+          }
+        },
+        "hybrid": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": 0.1125,
+            "bootstrap_95_percentile": [
+              0.025,
+              0.2
+            ],
+            "wins": 12,
+            "losses": 3,
+            "ties": 65
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": 0.003901802999002786,
+            "bootstrap_95_percentile": [
+              -0.012874864610839018,
+              0.020599410695582597
+            ],
+            "wins": 29,
+            "losses": 11,
+            "ties": 40
+          }
+        },
+        "window": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": -0.025,
+            "bootstrap_95_percentile": [
+              -0.0875,
+              0.0375
+            ],
+            "wins": 2,
+            "losses": 4,
+            "ties": 74
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": -0.003203650850724661,
+            "bootstrap_95_percentile": [
+              -0.015497491925711144,
+              0.008180227476201637
+            ],
+            "wins": 9,
+            "losses": 14,
+            "ties": 57
+          }
+        },
+        "window_budgeted": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": 0.0,
+            "bootstrap_95_percentile": [
+              -0.05,
+              0.05
+            ],
+            "wins": 2,
+            "losses": 2,
+            "ties": 76
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": -0.004501218782925975,
+            "bootstrap_95_percentile": [
+              -0.016543620159975923,
+              0.005974273332307945
+            ],
+            "wins": 7,
+            "losses": 12,
+            "ties": 61
+          }
+        },
+        "document": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": -0.05,
+            "bootstrap_95_percentile": [
+              -0.125,
+              0.0125
+            ],
+            "wins": 2,
+            "losses": 6,
+            "ties": 72
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": 0.003097615066191481,
+            "bootstrap_95_percentile": [
+              -0.011420319083424706,
+              0.01822129438874348
+            ],
+            "wins": 10,
+            "losses": 14,
+            "ties": 56
+          }
+        },
+        "isthmus": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": -0.0375,
+            "bootstrap_95_percentile": [
+              -0.1,
+              0.025
+            ],
+            "wins": 2,
+            "losses": 5,
+            "ties": 73
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": 0.00010148333573367779,
+            "bootstrap_95_percentile": [
+              -0.012935434297354175,
+              0.011615460246917139
+            ],
+            "wins": 10,
+            "losses": 10,
+            "ties": 60
+          }
+        },
+        "budgeted": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": -0.0125,
+            "bootstrap_95_percentile": [
+              -0.0375,
+              0.0
+            ],
+            "wins": 0,
+            "losses": 1,
+            "ties": 79
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": 0.0002011494252873558,
+            "bootstrap_95_percentile": [
+              0.0,
+              0.0006034482758620674
+            ],
+            "wins": 1,
+            "losses": 0,
+            "ties": 79
+          }
+        }
+      }
+    },
+    "cap_2048": {
+      "arms": {
+        "single": {
+          "cases": 80,
+          "mean_evidence_tokens": 230.0125,
+          "mean_annotated_span_recall": 0.2625,
+          "all_annotated_spans_recovered": 21,
+          "mean_unannotated_word_fraction": 0.8093783954916643,
+          "unannotated_word_fraction_micro": 0.805851755526658,
+          "complete_documents": 2
+        },
+        "hybrid": {
+          "cases": 80,
+          "mean_evidence_tokens": 605.5625,
+          "mean_annotated_span_recall": 0.775,
+          "all_annotated_spans_recovered": 62,
+          "mean_unannotated_word_fraction": 0.8209597081686961,
+          "unannotated_word_fraction_micro": 0.8359929551155467,
+          "complete_documents": 32
+        },
+        "window": {
+          "cases": 80,
+          "mean_evidence_tokens": 878.025,
+          "mean_annotated_span_recall": 0.925,
+          "all_annotated_spans_recovered": 74,
+          "mean_unannotated_word_fraction": 0.8364802563399183,
+          "unannotated_word_fraction_micro": 0.8719650128185794,
+          "complete_documents": 51
+        },
+        "window_budgeted": {
+          "cases": 80,
+          "mean_evidence_tokens": 878.0625,
+          "mean_annotated_span_recall": 0.925,
+          "all_annotated_spans_recovered": 74,
+          "mean_unannotated_word_fraction": 0.8364802563399183,
+          "unannotated_word_fraction_micro": 0.8719650128185794,
+          "complete_documents": 51
+        },
+        "document": {
+          "cases": 80,
+          "mean_evidence_tokens": 1024.45,
+          "mean_annotated_span_recall": 0.9875,
+          "all_annotated_spans_recovered": 79,
+          "mean_unannotated_word_fraction": 0.8349977129212919,
+          "unannotated_word_fraction_micro": 0.8779455993654361,
+          "complete_documents": 69
+        },
+        "isthmus": {
+          "cases": 80,
+          "mean_evidence_tokens": 999.35,
+          "mean_annotated_span_recall": 0.9625,
+          "all_annotated_spans_recovered": 77,
+          "mean_unannotated_word_fraction": 0.8349214890607086,
+          "unannotated_word_fraction_micro": 0.879392212725546,
+          "complete_documents": 62
+        },
+        "budgeted": {
+          "cases": 80,
+          "mean_evidence_tokens": 999.45,
+          "mean_annotated_span_recall": 0.95,
+          "all_annotated_spans_recovered": 76,
+          "mean_unannotated_word_fraction": 0.8356922932601604,
+          "unannotated_word_fraction_micro": 0.8804462075746787,
+          "complete_documents": 62
+        },
+        "budgeted_qualifiers": {
+          "cases": 80,
+          "mean_evidence_tokens": 1000.1875,
+          "mean_annotated_span_recall": 0.95,
+          "all_annotated_spans_recovered": 76,
+          "mean_unannotated_word_fraction": 0.8356954498258171,
+          "unannotated_word_fraction_micro": 0.8805353210232085,
+          "complete_documents": 62
+        }
+      },
+      "paired_vs_budgeted_qualifiers": {
+        "single": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": 0.6875,
+            "bootstrap_95_percentile": [
+              0.5875,
+              0.7875
+            ],
+            "wins": 55,
+            "losses": 0,
+            "ties": 25
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": 0.02631705433415261,
+            "bootstrap_95_percentile": [
+              -0.011328657527548575,
+              0.06641566603569635
+            ],
+            "wins": 31,
+            "losses": 44,
+            "ties": 5
+          }
+        },
+        "hybrid": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": 0.175,
+            "bootstrap_95_percentile": [
+              0.1,
+              0.2625
+            ],
+            "wins": 14,
+            "losses": 0,
+            "ties": 66
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": 0.014735741657120762,
+            "bootstrap_95_percentile": [
+              0.0012937043898736122,
+              0.02786490095337115
+            ],
+            "wins": 32,
+            "losses": 10,
+            "ties": 38
+          }
+        },
+        "window": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": 0.025,
+            "bootstrap_95_percentile": [
+              -0.0375,
+              0.0875
+            ],
+            "wins": 4,
+            "losses": 2,
+            "ties": 74
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": -0.0007848065141012703,
+            "bootstrap_95_percentile": [
+              -0.008235585862947214,
+              0.005431093382329402
+            ],
+            "wins": 19,
+            "losses": 8,
+            "ties": 53
+          }
+        },
+        "window_budgeted": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": 0.025,
+            "bootstrap_95_percentile": [
+              -0.0375,
+              0.0875
+            ],
+            "wins": 4,
+            "losses": 2,
+            "ties": 74
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": -0.0007848065141012703,
+            "bootstrap_95_percentile": [
+              -0.008235585862947214,
+              0.005431093382329402
+            ],
+            "wins": 19,
+            "losses": 8,
+            "ties": 53
+          }
+        },
+        "document": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": -0.0375,
+            "bootstrap_95_percentile": [
+              -0.0875,
+              0.0
+            ],
+            "wins": 0,
+            "losses": 3,
+            "ties": 77
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": 0.0006977369045251397,
+            "bootstrap_95_percentile": [
+              -0.0039835685532361165,
+              0.006130330792199319
+            ],
+            "wins": 5,
+            "losses": 10,
+            "ties": 65
+          }
+        },
+        "isthmus": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": -0.0125,
+            "bootstrap_95_percentile": [
+              -0.0375,
+              0.0
+            ],
+            "wins": 0,
+            "losses": 1,
+            "ties": 79
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": 0.000773960765108371,
+            "bootstrap_95_percentile": [
+              -3.7831040250319026e-05,
+              0.001897957065203741
+            ],
+            "wins": 5,
+            "losses": 2,
+            "ties": 73
+          }
+        },
+        "budgeted": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": 0.0,
+            "bootstrap_95_percentile": [
+              0.0,
+              0.0
+            ],
+            "wins": 0,
+            "losses": 0,
+            "ties": 80
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": 3.156565656564636e-06,
+            "bootstrap_95_percentile": [
+              0.0,
+              9.469696969693909e-06
+            ],
+            "wins": 1,
+            "losses": 0,
+            "ties": 79
+          }
+        }
+      }
+    },
+    "cap_4096": {
+      "arms": {
+        "single": {
+          "cases": 80,
+          "mean_evidence_tokens": 230.0125,
+          "mean_annotated_span_recall": 0.2625,
+          "all_annotated_spans_recovered": 21,
+          "mean_unannotated_word_fraction": 0.8093783954916643,
+          "unannotated_word_fraction_micro": 0.805851755526658,
+          "complete_documents": 2
+        },
+        "hybrid": {
+          "cases": 80,
+          "mean_evidence_tokens": 605.5625,
+          "mean_annotated_span_recall": 0.775,
+          "all_annotated_spans_recovered": 62,
+          "mean_unannotated_word_fraction": 0.8209597081686961,
+          "unannotated_word_fraction_micro": 0.8359929551155467,
+          "complete_documents": 32
+        },
+        "window": {
+          "cases": 80,
+          "mean_evidence_tokens": 878.025,
+          "mean_annotated_span_recall": 0.925,
+          "all_annotated_spans_recovered": 74,
+          "mean_unannotated_word_fraction": 0.8364802563399183,
+          "unannotated_word_fraction_micro": 0.8719650128185794,
+          "complete_documents": 51
+        },
+        "window_budgeted": {
+          "cases": 80,
+          "mean_evidence_tokens": 878.0625,
+          "mean_annotated_span_recall": 0.925,
+          "all_annotated_spans_recovered": 74,
+          "mean_unannotated_word_fraction": 0.8364802563399183,
+          "unannotated_word_fraction_micro": 0.8719650128185794,
+          "complete_documents": 51
+        },
+        "document": {
+          "cases": 80,
+          "mean_evidence_tokens": 1193.0,
+          "mean_annotated_span_recall": 1.0,
+          "all_annotated_spans_recovered": 80,
+          "mean_unannotated_word_fraction": 0.8382996699643185,
+          "unannotated_word_fraction_micro": 0.8940039459011238,
+          "complete_documents": 76
+        },
+        "isthmus": {
+          "cases": 80,
+          "mean_evidence_tokens": 1093.325,
+          "mean_annotated_span_recall": 0.9625,
+          "all_annotated_spans_recovered": 77,
+          "mean_unannotated_word_fraction": 0.8370538332079521,
+          "unannotated_word_fraction_micro": 0.8896474677259185,
+          "complete_documents": 66
+        },
+        "budgeted": {
+          "cases": 80,
+          "mean_evidence_tokens": 1093.3625,
+          "mean_annotated_span_recall": 0.9625,
+          "all_annotated_spans_recovered": 77,
+          "mean_unannotated_word_fraction": 0.8370538332079521,
+          "unannotated_word_fraction_micro": 0.8896474677259185,
+          "complete_documents": 66
+        },
+        "budgeted_qualifiers": {
+          "cases": 80,
+          "mean_evidence_tokens": 1098.225,
+          "mean_annotated_span_recall": 0.9625,
+          "all_annotated_spans_recovered": 77,
+          "mean_unannotated_word_fraction": 0.8370608225841003,
+          "unannotated_word_fraction_micro": 0.8903281519861831,
+          "complete_documents": 66
+        }
+      },
+      "paired_vs_budgeted_qualifiers": {
+        "single": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": 0.7,
+            "bootstrap_95_percentile": [
+              0.6,
+              0.8
+            ],
+            "wins": 56,
+            "losses": 0,
+            "ties": 24
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": 0.027682427092435957,
+            "bootstrap_95_percentile": [
+              -0.010154334694355399,
+              0.06791550736436544
+            ],
+            "wins": 31,
+            "losses": 45,
+            "ties": 4
+          }
+        },
+        "hybrid": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": 0.1875,
+            "bootstrap_95_percentile": [
+              0.1125,
+              0.275
+            ],
+            "wins": 15,
+            "losses": 0,
+            "ties": 65
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": 0.016101114415404107,
+            "bootstrap_95_percentile": [
+              0.002166453796347749,
+              0.029666667234097905
+            ],
+            "wins": 32,
+            "losses": 11,
+            "ties": 37
+          }
+        },
+        "window": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": 0.0375,
+            "bootstrap_95_percentile": [
+              -0.0125,
+              0.1
+            ],
+            "wins": 4,
+            "losses": 1,
+            "ties": 75
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": 0.000580566244182075,
+            "bootstrap_95_percentile": [
+              -0.006814037489447621,
+              0.007242304299711203
+            ],
+            "wins": 19,
+            "losses": 8,
+            "ties": 53
+          }
+        },
+        "window_budgeted": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": 0.0375,
+            "bootstrap_95_percentile": [
+              -0.0125,
+              0.1
+            ],
+            "wins": 4,
+            "losses": 1,
+            "ties": 75
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": 0.000580566244182075,
+            "bootstrap_95_percentile": [
+              -0.006814037489447621,
+              0.007242304299711203
+            ],
+            "wins": 19,
+            "losses": 8,
+            "ties": 53
+          }
+        },
+        "document": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": -0.0375,
+            "bootstrap_95_percentile": [
+              -0.0875,
+              0.0
+            ],
+            "wins": 0,
+            "losses": 3,
+            "ties": 77
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": -0.0012388473802181568,
+            "bootstrap_95_percentile": [
+              -0.005074815215023442,
+              0.002310549344583826
+            ],
+            "wins": 3,
+            "losses": 11,
+            "ties": 66
+          }
+        },
+        "isthmus": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": 0.0,
+            "bootstrap_95_percentile": [
+              0.0,
+              0.0
+            ],
+            "wins": 0,
+            "losses": 0,
+            "ties": 80
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": 6.989376148254511e-06,
+            "bootstrap_95_percentile": [
+              0.0,
+              2.0968128444763533e-05
+            ],
+            "wins": 1,
+            "losses": 0,
+            "ties": 79
+          }
+        },
+        "budgeted": {
+          "span_recall": {
+            "n": 80,
+            "mean_difference": 0.0,
+            "bootstrap_95_percentile": [
+              0.0,
+              0.0
+            ],
+            "wins": 0,
+            "losses": 0,
+            "ties": 80
+          },
+          "unannotated_word_fraction": {
+            "n": 80,
+            "mean_difference": 6.989376148254511e-06,
+            "bootstrap_95_percentile": [
+              0.0,
+              2.0968128444763533e-05
+            ],
+            "wins": 1,
+            "losses": 0,
+            "ties": 79
+          }
+        }
+      }
+    }
+  }
+}

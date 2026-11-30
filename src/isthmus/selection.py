@@ -18,8 +18,8 @@ from isthmus.models import (
 
 _SECTOR_SELECTION_PROMPT = (
     "Choose one to three candidate sector IDs that are most likely to contain "
-    "evidence needed to answer the query. Compare semantic scores within this "
-    "query: prefer higher-scoring sectors unless the query's specific subject "
+    "evidence needed to answer the query. Compare retrieval relevance scores "
+    "within this query: prefer higher-scoring sectors unless the query's specific subject "
     "clearly makes another candidate more relevant. Scores are not probabilities. "
     "Use heuristic_selected only as a hint. Return the smallest relevant set: "
     "keep one sector when it can cover the query, and add another only when it "
@@ -59,7 +59,7 @@ class LLMSectorSelector:
             "sectors": [
                 {
                     "id": sector_id,
-                    "semantic_score": score,
+                    "retrieval_score": score,
                     "heuristic_selected": sector_id in heuristic_sectors,
                 }
                 for sector_id, score in scores.items()
@@ -86,16 +86,23 @@ class LLMSectorSelector:
         return tuple(selected)
 
 
+def _hit_relevance(hit: SearchHit) -> float:
+    """Return a hybrid rank score when available, otherwise semantic similarity."""
+    if hit.retrieval_score is not None:
+        return hit.retrieval_score
+    return hit.similarity
+
+
 def score_sectors(hits: Iterable[SearchHit]) -> dict[str, float]:
-    """Rank sectors using their strongest hit scores and document coverage."""
+    """Rank sectors using retrieval relevance and document coverage."""
     by_sector: dict[str, list[SearchHit]] = defaultdict(list)
     for hit in hits:
         by_sector[hit.chunk.sector_id].append(hit)
     scores = {}
     for sector_id, sector_hits in by_sector.items():
-        top = nsmallest(5, sector_hits, key=lambda hit: (-hit.similarity, hit.rank))
-        peak = top[0].similarity
-        strong_average = sum(hit.similarity for hit in top) / len(top)
+        top = nsmallest(5, sector_hits, key=lambda hit: (-_hit_relevance(hit), hit.rank))
+        peak = _hit_relevance(top[0])
+        strong_average = sum(_hit_relevance(hit) for hit in top) / len(top)
         document_coverage = len({hit.chunk.document_id for hit in top})
         coverage_bonus = min(document_coverage / 4, 1.0)
         scores[sector_id] = 0.55 * peak + 0.35 * strong_average + 0.10 * coverage_bonus
@@ -135,10 +142,10 @@ def discover_documents(
         strongest = nsmallest(
             4,
             document_hits,
-            key=lambda hit: (-hit.similarity, hit.rank),
+            key=lambda hit: (-_hit_relevance(hit), hit.rank),
         )
-        peak = strongest[0].similarity
-        average = sum(hit.similarity for hit in strongest) / len(strongest)
+        peak = _hit_relevance(strongest[0])
+        average = sum(_hit_relevance(hit) for hit in strongest) / len(strongest)
         sections = len({hit.chunk.section_id for hit in strongest if hit.chunk.section_id})
         score = 0.65 * peak + 0.25 * average + 0.10 * min(sections / 3, 1.0)
         ranked.append((score, document_id))
@@ -152,11 +159,15 @@ def rerank_documents(
     target_documents: int = 3,
     max_documents: int = 5,
     minimum_marginal_score: float = 0.18,
-    selection_policy: Literal["fixed_target", "marginal_coverage"] = "marginal_coverage",
+    selection_policy: Literal[
+        "fixed_target",
+        "marginal_coverage",
+        "retrieval_rank",
+    ] = "marginal_coverage",
     minimum_marginal_coverage: float = 0.05,
 ) -> tuple[tuple[str, ...], tuple[DocumentAssessment, ...]]:
     """Select complete document evidence packages after all expansions are ready."""
-    if selection_policy not in {"fixed_target", "marginal_coverage"}:
+    if selection_policy not in {"fixed_target", "marginal_coverage", "retrieval_rank"}:
         raise ValueError(f"Unknown document selection policy: {selection_policy}")
     if not 0.0 <= minimum_marginal_coverage <= 1.0:
         raise ValueError("minimum_marginal_coverage must be between 0 and 1.")
@@ -165,17 +176,24 @@ def rerank_documents(
         return (), ()
 
     package_by_id = {package.document_id: package for package in package_list}
+    package_order = {
+        package.document_id: position
+        for position, package in enumerate(package_list)
+    }
     all_requirements = {requirement.id for requirement in query_plan.requirements}
-    relevance = {
-        package.document_id: (
-            0.65 * max(package.similarities.values(), default=0.0)
+    relevance = {}
+    for package in package_list:
+        evidence_similarities = [
+            package.similarities[chunk_id]
+            for chunk_id in package.included_chunk_ids
+        ]
+        relevance[package.document_id] = (
+            0.65 * max(evidence_similarities, default=0.0)
             + 0.35 * (
-                sum(nlargest(3, package.similarities.values()))
-                / max(1, min(3, len(package.similarities)))
+                sum(nlargest(3, evidence_similarities))
+                / max(1, min(3, len(evidence_similarities)))
             )
         )
-        for package in package_list
-    }
 
     selected: list[str] = []
     covered: set[str] = set()
@@ -217,9 +235,17 @@ def rerank_documents(
             ranked_candidates.append((score, document_id, new_coverage, marginal_coverage))
         if not ranked_candidates:
             break
-        score, document_id, new_coverage, marginal_coverage = min(
-            ranked_candidates, key=lambda candidate: (-candidate[0], candidate[1])
-        )
+        if selection_policy == "retrieval_rank":
+            selected_candidate = min(
+                ranked_candidates,
+                key=lambda candidate: package_order[candidate[1]],
+            )
+        else:
+            selected_candidate = min(
+                ranked_candidates,
+                key=lambda candidate: (-candidate[0], candidate[1]),
+            )
+        score, document_id, new_coverage, marginal_coverage = selected_candidate
         selected.append(document_id)
         covered.update(package_by_id[document_id].supported_requirements)
         for requirement in all_requirements:

@@ -76,9 +76,12 @@ class QueryPlan:
 
 @dataclass(frozen=True, slots=True)
 class SearchHit:
+    """A retrieved chunk with its semantic similarity and optional hybrid rank score."""
+
     chunk: Chunk
     similarity: float
     rank: int
+    retrieval_score: float | None = None
 
 
 @dataclass(frozen=True, slots=True)

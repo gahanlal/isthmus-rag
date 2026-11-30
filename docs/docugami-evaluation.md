@@ -236,6 +236,27 @@ predicted edges rather than missed exception relationships. The sample is
 assistant-reviewed, not independently human-labeled; a representative,
 manually reviewed exception/policy set is still needed.
 
+### Proposed evaluation before changing extraction
+
+Select and freeze a diverse sample of complete documents without using the
+predicted edges to choose them. Record the source revision, chunking settings
+and chunk IDs. Reviewers should independently read each document and label
+directed rule-to-qualifier pairs, including pairs that the heuristic did not
+predict, and adjudicate disagreements. Record ambiguous cases separately and
+include examples with no applicable qualifier. Track qualifications contained
+inside one chunk and relationships outside the heuristic's neighbor window:
+neither should disappear from the audit merely because the extractor cannot
+emit it.
+
+On the frozen, adjudicated documents, report predicted-edge precision and
+gold-pair recall, with missed and spurious pairs and document-level bootstrap
+intervals; distinguish cross-chunk extraction from same-chunk evidence.
+Then compare retrieval with and without `QUALIFIES` on independently labeled
+exception questions at matched context sizes, including evidence recall and
+answer/citation review. Report sampling and agreement, and reserve separate
+documents for final evaluation. These labels and independent reviews do not
+yet exist, so the current heuristic has not been changed.
+
 ## Reproduce
 
 Download the upstream PDFs and SEC `qna_data.csv` into

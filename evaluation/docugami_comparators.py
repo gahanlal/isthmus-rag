@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from collections import Counter, defaultdict
-from math import log
+from collections import defaultdict
 from time import perf_counter
 
 import numpy as np
@@ -12,47 +11,11 @@ from huggingface_hub import hf_hub_download
 from tokenizers import Tokenizer
 
 from isthmus.evaluation.baselines import BaselineResult
-from isthmus.query import terms
+from isthmus.hybrid import BM25HybridSearch as HybridSearch
 
 
 MODEL_REPOSITORY = "cross-encoder/ms-marco-MiniLM-L6-v2"
 MODEL_REVISION = "233902d25c440f23af6f7d6e94d2946bac0bee0a"
-
-
-class HybridSearch:
-    def __init__(self, chunks):
-        """Build token postings and document lengths for BM25-style lexical ranking."""
-        self.chunks = {chunk.id: chunk for chunk in chunks}
-        self.postings = defaultdict(list)
-        self.lengths = {}
-        for chunk in self.chunks.values():
-            # Use word occurrences rather than the set returned by terms().
-            words = [word for word in chunk.content.lower().split() if word]
-            frequencies = Counter(token for word in words for token in terms(word))
-            self.lengths[chunk.id] = sum(frequencies.values())
-            for token, count in frequencies.items():
-                self.postings[token].append((chunk.id, count))
-        self.average_length = sum(self.lengths.values()) / max(1, len(self.lengths))
-
-    def rank(self, query, dense_hits, limit):
-        """Fuse lexical BM25 candidates and dense search hits by reciprocal rank."""
-        scores = defaultdict(float)
-        count = len(self.chunks)
-        for token in terms(query):
-            postings = self.postings.get(token, ())
-            if not postings:
-                continue
-            idf = log(1 + (count - len(postings) + 0.5) / (len(postings) + 0.5))
-            for chunk_id, frequency in postings:
-                length = self.lengths[chunk_id] / max(self.average_length, 1)
-                scores[chunk_id] += idf * frequency * 2.2 / (frequency + 1.2 * (0.25 + 0.75 * length))
-        lexical = sorted(scores, key=lambda chunk_id: (-scores[chunk_id], chunk_id))[:limit]
-        fused = defaultdict(float)
-        for rank, chunk_id in enumerate(lexical, start=1):
-            fused[chunk_id] += 1 / (60 + rank)
-        for rank, hit in enumerate(dense_hits, start=1):
-            fused[hit.chunk.id] += 1 / (60 + rank)
-        return tuple(self.chunks[chunk_id] for chunk_id in sorted(fused, key=lambda item: (-fused[item], item))[:limit])
 
 
 class CrossEncoder:
@@ -135,7 +98,6 @@ def run_comparators(index, query, hybrid, cross_encoder, merger, limit):
     return tuple(
         BaselineResult(name, chunks, tuple(dict.fromkeys(chunk.document_id for chunk in chunks)), latency)
         for name, chunks, latency in (
-            ("F: hybrid BM25 + vector", hybrid_chunks, hybrid_ms),
             ("G: hybrid + cross-encoder", reranked, rerank_ms),
             ("H: page auto-merge", merged, merge_ms),
         )

@@ -1,0 +1,137 @@
+{
+  "counts": {
+    "matched": {
+      "hybrid": {
+        "correctness": {
+          "partial": 2,
+          "indeterminate": 6,
+          "correct": 1,
+          "abstained": 3
+        },
+        "support": {
+          "supported": 7,
+          "unsupported": 2,
+          "abstained": 3
+        }
+      },
+      "window": {
+        "correctness": {
+          "partial": 2,
+          "indeterminate": 6,
+          "abstained": 3,
+          "incorrect": 1
+        },
+        "support": {
+          "supported": 6,
+          "unsupported": 2,
+          "abstained": 4
+        }
+      },
+      "graph": {
+        "correctness": {
+          "correct": 2,
+          "indeterminate": 7,
+          "incorrect": 1,
+          "abstained": 2
+        },
+        "support": {
+          "supported": 7,
+          "unsupported": 2,
+          "abstained": 3
+        }
+      },
+      "isthmus": {
+        "correctness": {
+          "correct": 2,
+          "indeterminate": 6,
+          "incorrect": 1,
+          "abstained": 3
+        },
+        "support": {
+          "supported": 5,
+          "unsupported": 3,
+          "abstained": 4
+        }
+      }
+    },
+    "natural": {
+      "hybrid": {
+        "correctness": {
+          "indeterminate": 3,
+          "abstained": 1
+        },
+        "support": {
+          "unsupported": 1,
+          "supported": 2,
+          "abstained": 1
+        }
+      },
+      "window": {
+        "correctness": {
+          "indeterminate": 3,
+          "abstained": 1
+        },
+        "support": {
+          "unsupported": 1,
+          "supported": 2,
+          "abstained": 1
+        }
+      },
+      "graph": {
+        "correctness": {
+          "indeterminate": 3,
+          "correct": 1
+        },
+        "support": {
+          "supported": 3,
+          "unsupported": 1
+        }
+      },
+      "isthmus": {
+        "correctness": {
+          "indeterminate": 3,
+          "correct": 1
+        },
+        "support": {
+          "supported": 2,
+          "unsupported": 2
+        }
+      }
+    }
+  },
+  "isthmus_vs_other_full_correctness": {
+    "matched": {
+      "hybrid": {
+        "win": 2,
+        "indeterminate": 4,
+        "loss": 1,
+        "tie": 3
+      },
+      "window": {
+        "win": 2,
+        "indeterminate": 5,
+        "tie": 3
+      },
+      "graph": {
+        "tie": 5,
+        "indeterminate": 5
+      }
+    },
+    "natural": {
+      "hybrid": {
+        "indeterminate": 2,
+        "win": 1
+      },
+      "window": {
+        "indeterminate": 2,
+        "win": 1
+      },
+      "graph": {
+        "indeterminate": 2,
+        "tie": 1
+      }
+    }
+  },
+  "source_sha256": "3ad72d95a78d9f88c1add5da58acafc8cdcfc029e39915c1c39622487394e2f1",
+  "reviewer": "Assistant; not independent human review."
+}

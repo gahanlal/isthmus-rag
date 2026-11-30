@@ -18,4 +18,4 @@ def test_sample_labels_match_the_distributed_documents():
         index.add_document(document, chunks, relationships)
     report = evaluate_dataset(index, load_dataset(root / "evaluation.jsonl"))
     assert report.case_count == 4
-    assert len(report.per_case) == 20
+    assert len(report.per_case) == 32

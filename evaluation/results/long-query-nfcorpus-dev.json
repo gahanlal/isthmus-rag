@@ -1,0 +1,1951 @@
+{
+  "dataset": "nfcorpus",
+  "split": "dev",
+  "seed": 20261201,
+  "sample_size": 50,
+  "synthetic_query": "300 repetitions of filler followed by the original dev query",
+  "limitations": "Artificial tail-signal stress test; document qrels only; not natural long-query performance or answer quality.",
+  "embedding_provider": "chromadb-onnx-all-MiniLM-L6-v2:384:token-aware-v1",
+  "pipeline_configs": {
+    "prefix": {
+      "global_top_k": 30,
+      "sector_threshold": 0.75,
+      "fallback_sector_margin": 0.1,
+      "candidate_document_pool": 5,
+      "fallback_document_pool": 10,
+      "target_documents": 3,
+      "max_selected_documents": 5,
+      "document_selection_policy": "marginal_coverage",
+      "minimum_marginal_coverage": 0.05,
+      "context_selection_policy": "marginal_gain",
+      "global_token_budget": 4500,
+      "traversal": {
+        "max_seeds_per_document": null,
+        "max_nodes": 40,
+        "max_depth": 6,
+        "max_low_similarity_bridges": 2,
+        "max_backward": 12,
+        "max_forward": 12,
+        "max_tokens_per_document": 1800,
+        "include_threshold": 0.62,
+        "qualifies_threshold": 0.42,
+        "use_qualifies": true
+      },
+      "retrieval_mode": "hybrid",
+      "long_query_strategy": "error"
+    },
+    "segment": {
+      "global_top_k": 30,
+      "sector_threshold": 0.75,
+      "fallback_sector_margin": 0.1,
+      "candidate_document_pool": 5,
+      "fallback_document_pool": 10,
+      "target_documents": 3,
+      "max_selected_documents": 5,
+      "document_selection_policy": "marginal_coverage",
+      "minimum_marginal_coverage": 0.05,
+      "context_selection_policy": "marginal_gain",
+      "global_token_budget": 4500,
+      "traversal": {
+        "max_seeds_per_document": null,
+        "max_nodes": 40,
+        "max_depth": 6,
+        "max_low_similarity_bridges": 2,
+        "max_backward": 12,
+        "max_forward": 12,
+        "max_tokens_per_document": 1800,
+        "include_threshold": 0.62,
+        "qualifies_threshold": 0.42,
+        "use_qualifies": true
+      },
+      "retrieval_mode": "hybrid",
+      "long_query_strategy": "segment"
+    }
+  },
+  "input_sha256": {
+    "corpus.jsonl": "10cc83ef1826b1425e6a87090b5140b39b27755d5a27e48215a88611c899991f",
+    "queries.jsonl": "d024e6621b84925d485ae473d316a0c3af31c62c8068a59fb29d22f7613aef2a",
+    "qrels\\dev.tsv": "b1d38b5e8f78c4a5820bce2b7ec2db54911d7690dc601e76811846b211180bd8"
+  },
+  "bootstrap_resamples": 2000,
+  "summary": {
+    "hybrid": {
+      "hit": {
+        "prefix": 0.56,
+        "segment": 0.56,
+        "segment_minus_prefix": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "recall": {
+        "prefix": 0.0750886919253558,
+        "segment": 0.07419100852767241,
+        "segment_minus_prefix": -0.0008976833976833975,
+        "ci95": [
+          -0.0023359073359073357,
+          0.0
+        ]
+      },
+      "mrr": {
+        "prefix": 0.3806666666666667,
+        "segment": 0.389,
+        "segment_minus_prefix": 0.008333333333333333,
+        "ci95": [
+          -0.004999999999999999,
+          0.03
+        ]
+      },
+      "ndcg": {
+        "prefix": 0.1810177437498872,
+        "segment": 0.1775182897196796,
+        "segment_minus_prefix": -0.0034994540302075673,
+        "ci95": [
+          -0.009368997608189905,
+          0.0020933637078394468
+        ]
+      }
+    },
+    "context": {
+      "hit": {
+        "prefix": 0.38,
+        "segment": 0.38,
+        "segment_minus_prefix": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "recall": {
+        "prefix": 0.01894361724058033,
+        "segment": 0.01894361724058033,
+        "segment_minus_prefix": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "mrr": {
+        "prefix": 0.38,
+        "segment": 0.38,
+        "segment_minus_prefix": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "ndcg": {
+        "prefix": 0.0815901290543703,
+        "segment": 0.0815901290543703,
+        "segment_minus_prefix": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    }
+  },
+  "per_case": [
+    {
+      "query_id": "PLAIN-1699",
+      "input_tokens": 606,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 116
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 84
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-2229",
+      "input_tokens": 606,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 249
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 20
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-1740",
+      "input_tokens": 604,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.1875,
+            "mrr": 0.3333333333333333,
+            "ndcg": 0.2685529228900211
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.0625,
+            "mrr": 1.0,
+            "ndcg": 0.22009176629808017
+          },
+          "context_words": 146
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.1875,
+            "mrr": 0.3333333333333333,
+            "ndcg": 0.2685529228900211
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.0625,
+            "mrr": 1.0,
+            "ndcg": 0.22009176629808017
+          },
+          "context_words": 146
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-216",
+      "input_tokens": 610,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 170
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 170
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-195",
+      "input_tokens": 610,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.06666666666666667,
+            "mrr": 0.5,
+            "ndcg": 0.2489083270225946
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.03333333333333333,
+            "mrr": 1.0,
+            "ndcg": 0.22009176629808017
+          },
+          "context_words": 141
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.06666666666666667,
+            "mrr": 1.0,
+            "ndcg": 0.33013764944712026
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.03333333333333333,
+            "mrr": 1.0,
+            "ndcg": 0.22009176629808017
+          },
+          "context_words": 141
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-1826",
+      "input_tokens": 604,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.03333333333333333,
+            "mrr": 1.0,
+            "ndcg": 0.22009176629808017
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.03333333333333333,
+            "mrr": 1.0,
+            "ndcg": 0.22009176629808017
+          },
+          "context_words": 182
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.03333333333333333,
+            "mrr": 1.0,
+            "ndcg": 0.22009176629808017
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.03333333333333333,
+            "mrr": 1.0,
+            "ndcg": 0.22009176629808017
+          },
+          "context_words": 182
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-132",
+      "input_tokens": 610,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 421
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 172
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-1418",
+      "input_tokens": 604,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 249
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 249
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-2144",
+      "input_tokens": 606,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.037037037037037035,
+            "mrr": 1.0,
+            "ndcg": 0.22009176629808017
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 249
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.037037037037037035,
+            "mrr": 1.0,
+            "ndcg": 0.22009176629808017
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 249
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-1689",
+      "input_tokens": 604,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 1.0,
+            "mrr": 0.5,
+            "ndcg": 0.7122630665145961
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.3333333333333333,
+            "mrr": 1.0,
+            "ndcg": 0.46927872602275644
+          },
+          "context_words": 196
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 1.0,
+            "mrr": 0.5,
+            "ndcg": 0.6653497124326151
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.3333333333333333,
+            "mrr": 1.0,
+            "ndcg": 0.46927872602275644
+          },
+          "context_words": 196
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-2589",
+      "input_tokens": 612,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.09090909090909091,
+            "mrr": 1.0,
+            "ndcg": 0.5148073711833655
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.015151515151515152,
+            "mrr": 1.0,
+            "ndcg": 0.22732300053290733
+          },
+          "context_words": 117
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.09090909090909091,
+            "mrr": 1.0,
+            "ndcg": 0.5051849383279677
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.015151515151515152,
+            "mrr": 1.0,
+            "ndcg": 0.22732300053290733
+          },
+          "context_words": 117
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-1171",
+      "input_tokens": 604,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 249
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 249
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-3230",
+      "input_tokens": 608,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.09090909090909091,
+            "mrr": 0.5,
+            "ndcg": 0.1532749700109649
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.045454545454545456,
+            "mrr": 1.0,
+            "ndcg": 0.16195671984435944
+          },
+          "context_words": 267
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.09090909090909091,
+            "mrr": 0.5,
+            "ndcg": 0.1532749700109649
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.045454545454545456,
+            "mrr": 1.0,
+            "ndcg": 0.16195671984435944
+          },
+          "context_words": 267
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-1866",
+      "input_tokens": 605,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 115
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 115
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-955",
+      "input_tokens": 603,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.05405405405405406,
+            "mrr": 0.5,
+            "ndcg": 0.2489083270225946
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 249
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.05405405405405406,
+            "mrr": 0.5,
+            "ndcg": 0.2489083270225946
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 249
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-1472",
+      "input_tokens": 605,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.03636363636363636,
+            "mrr": 1.0,
+            "ndcg": 0.31488013066763093
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.01818181818181818,
+            "mrr": 1.0,
+            "ndcg": 0.22009176629808017
+          },
+          "context_words": 226
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.03636363636363636,
+            "mrr": 1.0,
+            "ndcg": 0.30523488393970116
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.01818181818181818,
+            "mrr": 1.0,
+            "ndcg": 0.22009176629808017
+          },
+          "context_words": 226
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-2499",
+      "input_tokens": 611,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.09090909090909091,
+            "mrr": 0.3333333333333333,
+            "ndcg": 0.12741733550370724
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.09090909090909091,
+            "mrr": 1.0,
+            "ndcg": 0.25483467100741447
+          },
+          "context_words": 243
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.09090909090909091,
+            "mrr": 0.3333333333333333,
+            "ndcg": 0.12741733550370724
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.09090909090909091,
+            "mrr": 1.0,
+            "ndcg": 0.25483467100741447
+          },
+          "context_words": 243
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-530",
+      "input_tokens": 603,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.16216216216216217,
+            "mrr": 1.0,
+            "ndcg": 0.6390097281865127
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 249
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.13513513513513514,
+            "mrr": 1.0,
+            "ndcg": 0.5548989126424902
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 249
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-871",
+      "input_tokens": 604,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 249
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 249
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-622",
+      "input_tokens": 605,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 249
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 249
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-2619",
+      "input_tokens": 610,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 288
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 126
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-826",
+      "input_tokens": 610,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 81
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 81
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-602",
+      "input_tokens": 605,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 249
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 249
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-2249",
+      "input_tokens": 604,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.125,
+            "mrr": 1.0,
+            "ndcg": 0.30523488393970116
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 169
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.125,
+            "mrr": 1.0,
+            "ndcg": 0.30523488393970116
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 169
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-2929",
+      "input_tokens": 609,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 66
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 261
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-3301",
+      "input_tokens": 611,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.02631578947368421,
+            "mrr": 0.2,
+            "ndcg": 0.06978419164318801
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.02631578947368421,
+            "mrr": 1.0,
+            "ndcg": 0.18038951854077967
+          },
+          "context_words": 612
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.02631578947368421,
+            "mrr": 0.2,
+            "ndcg": 0.06978419164318801
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.02631578947368421,
+            "mrr": 1.0,
+            "ndcg": 0.18038951854077967
+          },
+          "context_words": 612
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-90",
+      "input_tokens": 609,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 89
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 214
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-730",
+      "input_tokens": 604,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.05,
+            "mrr": 0.5,
+            "ndcg": 0.13886244387355454
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.05,
+            "mrr": 1.0,
+            "ndcg": 0.22009176629808017
+          },
+          "context_words": 114
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.05,
+            "mrr": 0.5,
+            "ndcg": 0.13886244387355454
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.05,
+            "mrr": 1.0,
+            "ndcg": 0.22009176629808017
+          },
+          "context_words": 114
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-77",
+      "input_tokens": 609,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.20689655172413793,
+            "mrr": 1.0,
+            "ndcg": 0.42673864034743303
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.034482758620689655,
+            "mrr": 1.0,
+            "ndcg": 0.13347537859706932
+          },
+          "context_words": 401
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.20689655172413793,
+            "mrr": 1.0,
+            "ndcg": 0.42673864034743303
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.034482758620689655,
+            "mrr": 1.0,
+            "ndcg": 0.13347537859706932
+          },
+          "context_words": 401
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-152",
+      "input_tokens": 609,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.028169014084507043,
+            "mrr": 0.5,
+            "ndcg": 0.18316167326282298
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.014084507042253521,
+            "mrr": 1.0,
+            "ndcg": 0.16195671984435944
+          },
+          "context_words": 176
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.028169014084507043,
+            "mrr": 0.5,
+            "ndcg": 0.18316167326282298
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.014084507042253521,
+            "mrr": 1.0,
+            "ndcg": 0.16195671984435944
+          },
+          "context_words": 176
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-382",
+      "input_tokens": 608,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.2,
+            "mrr": 0.3333333333333333,
+            "ndcg": 0.1968740777898919
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 154
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.2,
+            "mrr": 0.25,
+            "ndcg": 0.16957810039284818
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 154
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-2789",
+      "input_tokens": 611,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.11428571428571428,
+            "mrr": 0.5,
+            "ndcg": 0.3053203290541246
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.02857142857142857,
+            "mrr": 1.0,
+            "ndcg": 0.12741733550370724
+          },
+          "context_words": 179
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.11428571428571428,
+            "mrr": 0.5,
+            "ndcg": 0.3053203290541246
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.02857142857142857,
+            "mrr": 1.0,
+            "ndcg": 0.12741733550370724
+          },
+          "context_words": 179
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-582",
+      "input_tokens": 606,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 249
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 249
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-3180",
+      "input_tokens": 609,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 182
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 182
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-1118",
+      "input_tokens": 603,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 249
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 249
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-2310",
+      "input_tokens": 604,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 249
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 249
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-2539",
+      "input_tokens": 609,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.09302325581395349,
+            "mrr": 0.5,
+            "ndcg": 0.3453579595736501
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 141
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.09302325581395349,
+            "mrr": 0.5,
+            "ndcg": 0.33413056231089594
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 141
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-1907",
+      "input_tokens": 610,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.14285714285714285,
+            "mrr": 0.5,
+            "ndcg": 0.2934367834519528
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.047619047619047616,
+            "mrr": 1.0,
+            "ndcg": 0.22009176629808017
+          },
+          "context_words": 199
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.14285714285714285,
+            "mrr": 0.5,
+            "ndcg": 0.2934367834519528
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.047619047619047616,
+            "mrr": 1.0,
+            "ndcg": 0.22009176629808017
+          },
+          "context_words": 199
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-3084",
+      "input_tokens": 613,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 213
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 213
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-1150",
+      "input_tokens": 604,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.13043478260869565,
+            "mrr": 1.0,
+            "ndcg": 0.388244052766991
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.043478260869565216,
+            "mrr": 1.0,
+            "ndcg": 0.22009176629808017
+          },
+          "context_words": 249
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.13043478260869565,
+            "mrr": 1.0,
+            "ndcg": 0.40350157154648025
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.043478260869565216,
+            "mrr": 1.0,
+            "ndcg": 0.22009176629808017
+          },
+          "context_words": 249
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-2949",
+      "input_tokens": 607,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.08333333333333333,
+            "mrr": 0.5,
+            "ndcg": 0.22762622895961598
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 98
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.08333333333333333,
+            "mrr": 0.5,
+            "ndcg": 0.22762622895961598
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 98
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-945",
+      "input_tokens": 604,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.01592356687898089,
+            "mrr": 1.0,
+            "ndcg": 0.5509662124799075
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.0031847133757961785,
+            "mrr": 1.0,
+            "ndcg": 0.22009176629808017
+          },
+          "context_words": 165
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.01592356687898089,
+            "mrr": 1.0,
+            "ndcg": 0.5415879285615246
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.0031847133757961785,
+            "mrr": 1.0,
+            "ndcg": 0.22009176629808017
+          },
+          "context_words": 165
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-2679",
+      "input_tokens": 610,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.125,
+            "mrr": 1.0,
+            "ndcg": 0.5645441593704201
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.025,
+            "mrr": 1.0,
+            "ndcg": 0.22009176629808017
+          },
+          "context_words": 243
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.125,
+            "mrr": 1.0,
+            "ndcg": 0.5645441593704201
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.025,
+            "mrr": 1.0,
+            "ndcg": 0.22009176629808017
+          },
+          "context_words": 243
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-1886",
+      "input_tokens": 607,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 249
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 249
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-2509",
+      "input_tokens": 608,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.024390243902439025,
+            "mrr": 0.3333333333333333,
+            "ndcg": 0.08097835992217972
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.024390243902439025,
+            "mrr": 1.0,
+            "ndcg": 0.16195671984435944
+          },
+          "context_words": 286
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.024390243902439025,
+            "mrr": 0.3333333333333333,
+            "ndcg": 0.08097835992217972
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.024390243902439025,
+            "mrr": 1.0,
+            "ndcg": 0.16195671984435944
+          },
+          "context_words": 286
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-3401",
+      "input_tokens": 607,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 249
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 249
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-1589",
+      "input_tokens": 604,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.10714285714285714,
+            "mrr": 1.0,
+            "ndcg": 0.6363762929310753
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.017857142857142856,
+            "mrr": 1.0,
+            "ndcg": 0.22009176629808017
+          },
+          "context_words": 191
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.08928571428571429,
+            "mrr": 1.0,
+            "ndcg": 0.5727555047321237
+          },
+          "context": {
+            "hit": 1.0,
+            "recall": 0.017857142857142856,
+            "mrr": 1.0,
+            "ndcg": 0.22009176629808017
+          },
+          "context_words": 191
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-1771",
+      "input_tokens": 606,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.18181818181818182,
+            "mrr": 1.0,
+            "ndcg": 0.31488013066763093
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 249
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.18181818181818182,
+            "mrr": 1.0,
+            "ndcg": 0.30523488393970116
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 249
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-3471",
+      "input_tokens": 610,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 300
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 300
+        }
+      }
+    },
+    {
+      "query_id": "PLAIN-2839",
+      "input_tokens": 611,
+      "arms": {
+        "prefix": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.25,
+            "mrr": 0.5,
+            "ndcg": 0.35429505586207044
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 146
+        },
+        "segment": {
+          "hybrid": {
+            "hit": 1.0,
+            "recall": 0.25,
+            "mrr": 0.5,
+            "ndcg": 0.35429505586207044
+          },
+          "context": {
+            "hit": 0.0,
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "context_words": 146
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,103 @@
+{
+  "reviewer": "Assistant; not independent human or legal review",
+  "source_sha256": "9165a1890f4706dc415ebba66c2161438a2d8fd0aeba80d719d724929ee56528",
+  "method": "Read the blinded packet's model decisions, reasons, cited passages and annotated evidence. The 79 case had been seen in a smoke test before blinding. This small, non-expert audit is qualitative and does not establish support rates.",
+  "cases": [
+    {
+      "document_id": 64,
+      "label": "nda-1",
+      "mode": "matched_cap",
+      "observations": {
+        "A": "Unknown; no factual decision.",
+        "B": "Matches the gold label, but the only cited passage addresses non-tangible information and does not by itself establish the claim for all information.",
+        "C": "Unknown; no factual decision.",
+        "D": "NotMentioned despite incomplete contract; the reason describes insufficient evidence, not proof of absence.",
+        "E": "Unknown; no factual decision."
+      }
+    },
+    {
+      "document_id": 64,
+      "label": "nda-1",
+      "mode": "larger_cap",
+      "observations": {
+        "A": "NotMentioned despite incomplete contract; the reason describes insufficient evidence.",
+        "B": "Unknown; no factual decision.",
+        "C": "Matches the gold label and cites two related passages; whether they establish express identification for all forms is uncertain.",
+        "D": "Matches the gold label, but the cited passage addresses only non-tangible information and does not by itself establish the claim for all information.",
+        "E": "Unknown; no factual decision."
+      }
+    },
+    {
+      "document_id": 79,
+      "label": "nda-10",
+      "mode": "matched_cap",
+      "observations": {
+        "A": "Matches the gold label; cited passages connect the agreement's existence to the nondisclosure obligation, but the reason does not discuss exceptions.",
+        "B": "Unknown; no factual decision.",
+        "C": "Unknown; no factual decision.",
+        "D": "Unknown; no factual decision.",
+        "E": "Matches the gold label; cited passages connect the agreement's existence to the nondisclosure obligation, but the reason does not discuss exceptions."
+      }
+    },
+    {
+      "document_id": 79,
+      "label": "nda-10",
+      "mode": "larger_cap",
+      "observations": {
+        "A": "Matches the gold label, but the cited nondisclosure clause alone does not establish that the agreement's existence is confidential.",
+        "B": "Unknown; no factual decision.",
+        "C": "Unknown; no factual decision.",
+        "D": "Matches the gold label and cites both the relevant definition and the nondisclosure obligation.",
+        "E": "Matches the gold label and cites both the relevant definition and the nondisclosure obligation."
+      }
+    },
+    {
+      "document_id": 82,
+      "label": "nda-20",
+      "mode": "matched_cap",
+      "observations": {
+        "A": "Matches the gold label and cites the return clause, but the categorical explanation omits the prior-written-consent exception in the annotated preamble.",
+        "B": "Matches the gold label and cites the return clause, but the categorical explanation omits the prior-written-consent exception in the annotated preamble.",
+        "C": "Matches the gold label and cites the return clause, but the categorical explanation omits the prior-written-consent exception in the annotated preamble.",
+        "D": "Matches the gold label and cites the return clause, but the categorical explanation omits the prior-written-consent exception in the annotated preamble.",
+        "E": "Matches the gold label and cites the return clause, but the categorical explanation omits the prior-written-consent exception in the annotated preamble."
+      }
+    },
+    {
+      "document_id": 82,
+      "label": "nda-20",
+      "mode": "larger_cap",
+      "observations": {
+        "A": "Matches the gold label and cites the return clause, but the categorical explanation omits the prior-written-consent exception in the annotated preamble.",
+        "B": "Matches the gold label and cites the return clause, but the categorical explanation omits the prior-written-consent exception in the annotated preamble.",
+        "C": "Matches the gold label and cites the return clause, but the categorical explanation omits the prior-written-consent exception in the annotated preamble.",
+        "D": "Matches the gold label and cites the return clause, but the categorical explanation omits the prior-written-consent exception in the annotated preamble.",
+        "E": "Matches the gold label and cites the return clause, but the categorical explanation omits the prior-written-consent exception in the annotated preamble."
+      }
+    },
+    {
+      "document_id": 39,
+      "label": "nda-18",
+      "mode": "matched_cap",
+      "observations": {
+        "A": "Unknown; abstains on incomplete context.",
+        "B": "NotMentioned despite incomplete contract; the reason only describes the excerpts.",
+        "C": "Unknown; abstains on incomplete context.",
+        "D": "NotMentioned despite incomplete contract; the reason describes insufficient evidence.",
+        "E": "NotMentioned despite incomplete contract; the reason only describes the excerpts."
+      }
+    },
+    {
+      "document_id": 39,
+      "label": "nda-18",
+      "mode": "larger_cap",
+      "observations": {
+        "A": "NotMentioned with the complete contract; consistent with the dataset label, though this audit did not independently verify every clause.",
+        "B": "Unknown; abstains on incomplete context.",
+        "C": "NotMentioned despite incomplete contract; the reason describes insufficient evidence.",
+        "D": "NotMentioned despite incomplete contract; the reason describes insufficient evidence.",
+        "E": "NotMentioned despite incomplete contract; the reason only describes the excerpts."
+      }
+    }
+  ]
+}

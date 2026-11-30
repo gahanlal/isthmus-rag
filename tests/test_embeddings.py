@@ -20,7 +20,8 @@ def test_openai_provider_batches_and_restores_input_order(monkeypatch):
                     data=[
                         SimpleNamespace(index=1, embedding=[0.0, 1.0]),
                         SimpleNamespace(index=0, embedding=[1.0, 0.0]),
-                    ]
+                    ],
+                    usage=SimpleNamespace(prompt_tokens=7),
                 )
 
         embeddings = Embeddings()
@@ -35,6 +36,9 @@ def test_openai_provider_batches_and_restores_input_order(monkeypatch):
         (1.0, 0.0),
         (0.0, 1.0),
     )
+    assert provider.total_input_tokens == 7
+    assert provider.embedding_request_count == 1
+    assert provider.total_embedding_latency_ms >= 0
 
 
 def test_openai_provider_requires_a_key(monkeypatch):

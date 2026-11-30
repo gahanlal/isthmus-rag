@@ -12,11 +12,11 @@ import statistics
 import time
 from pathlib import Path
 
-from chromadb.utils.embedding_functions.onnx_mini_lm_l6_v2 import ONNXMiniLM_L6_V2
 from openai import OpenAIError
 from pypdf.errors import PyPdfError
 from tokenizers import Tokenizer
 
+from isthmus.embeddings import OpenAIEmbeddingProvider
 from isthmus.evaluation.baselines import run_baselines
 from isthmus.index import SQLiteIndex
 from isthmus.ingestion import NoExtractableTextError, parse_pdf
@@ -38,6 +38,8 @@ class LocalMiniLM:
 
     def __init__(self, preferred_providers: list[str] | None = None) -> None:
         """Initialize the local ONNX MiniLM embedding function."""
+        from chromadb.utils.embedding_functions.onnx_mini_lm_l6_v2 import ONNXMiniLM_L6_V2
+
         self.model = ONNXMiniLM_L6_V2(preferred_providers=preferred_providers)
 
     def embed_many(self, texts: list[str]) -> tuple[tuple[float, ...], ...]:
@@ -68,6 +70,76 @@ class TokenAwareMiniLM(LocalMiniLM):
     def count_tokens(self, text: str) -> int:
         """Return the number of tokenizer IDs produced for a text."""
         return len(self.tokenizer.encode(text).ids)
+
+
+class TokenAwareOpenAIEmbeddingProvider(OpenAIEmbeddingProvider):
+    """Use OpenAI embeddings with token-aware chunking for RepLiQA evaluation."""
+
+    max_input_tokens = 256
+
+    def __init__(self, model: str, api_key: str | None = None) -> None:
+        """Initialize OpenAI embeddings and the matching cl100k tokenizer."""
+        super().__init__(model=model, api_key=api_key)
+        import tiktoken
+
+        self.tokenizer = tiktoken.get_encoding("cl100k_base")
+        self.provider_id = f"{self.provider_id}:chunk-256-cl100k"
+
+    def count_tokens(self, text: str) -> int:
+        """Count input tokens with the OpenAI embedding tokenizer."""
+        return len(self.tokenizer.encode(text))
+
+
+class TransformersMiniLM:
+    """Run a local MiniLM transformer with sentence-transformers mean pooling."""
+
+    max_input_tokens = 256
+
+    def __init__(
+        self,
+        model_name: str = "sentence-transformers/all-MiniLM-L6-v2",
+    ) -> None:
+        """Load a Hugging Face tokenizer and model on CPU."""
+        import torch
+        from transformers import AutoModel, AutoTokenizer
+
+        self.model_name = model_name
+        self.provider_id = f"transformers:{model_name}:mean-pool-l2:256"
+        self.torch = torch
+        self.tokenizer = AutoTokenizer.from_pretrained(model_name)
+        self.model = AutoModel.from_pretrained(model_name)
+        self.model.to("cpu")
+        self.model.eval()
+
+    def count_tokens(self, text: str) -> int:
+        """Count model tokens including special tokens."""
+        return len(self.tokenizer.encode(text, add_special_tokens=True))
+
+    def embed(self, text: str) -> tuple[float, ...]:
+        """Embed one text using the local batch implementation."""
+        return self.embed_many([text])[0]
+
+    def embed_many(self, texts: list[str]) -> tuple[tuple[float, ...], ...]:
+        """Mean-pool token vectors and L2-normalize each sentence embedding."""
+        if not texts:
+            return ()
+        inputs = self.tokenizer(
+            texts,
+            padding=True,
+            truncation=True,
+            max_length=self.max_input_tokens,
+            return_tensors="pt",
+        )
+        with self.torch.inference_mode():
+            token_vectors = self.model(**inputs).last_hidden_state
+            mask = inputs["attention_mask"].unsqueeze(-1).to(token_vectors.dtype)
+            pooled = (token_vectors * mask).sum(dim=1) / mask.sum(dim=1).clamp(min=1)
+            normalized = self.torch.nn.functional.normalize(pooled, p=2, dim=1)
+        return tuple(
+            tuple(float(value) for value in vector)
+            for vector in normalized.tolist()
+        )
+
 
 class DeterministicPlanner:
     def plan(self, query: str):

@@ -1,5 +1,7 @@
 """Test end-to-end retrieval orchestration, caching, selection, and context assembly."""
 
+import pytest
+
 from conftest import FakeEmbeddingProvider
 from isthmus.index import InMemoryIndex
 from isthmus.models import Chunk, Document, EvidencePackage, QueryPlan, QueryRequirement, Relationship, RelationshipType, SearchHit
@@ -61,6 +63,176 @@ def test_pipeline_embeds_query_once_for_search_and_graph_expansion():
     ).query("policy")
 
     assert embeddings.calls == 1
+
+
+def test_query_opt_in_evidence_budget_recomputes_coverage():
+    index = InMemoryIndex(CountingEmbeddingProvider())
+    index.add_document(Document("doc", "Document", "sector"), [
+        Chunk("one", "doc", "sector", "one policy", 1, embedding=(1.0, 0.0)),
+        Chunk("two", "doc", "sector", "two policy", 2, embedding=(1.0, 0.0)),
+    ])
+    pipeline = Isthmus(index)
+    with pytest.raises(ValueError, match="both evidence_budget"):
+        pipeline.query("policy", evidence_budget=1)
+    result = pipeline.query("policy", evidence_budget=0, evidence_token_count=lambda chunks: len(chunks))
+    assert result.context == ()
+    assert all(status != "sufficient" for status in result.evidence_coverage.values())
+
+
+def test_query_reembeds_clipped_evidence_instead_of_using_full_chunk_vector():
+    class RecordingProvider(CountingEmbeddingProvider):
+        def __init__(self):
+            super().__init__()
+            self.inputs = []
+
+        def embed(self, text):
+            self.inputs.append(text)
+            return super().embed(text)
+
+    provider = RecordingProvider()
+    index = InMemoryIndex(provider)
+    chunk = Chunk("one", "doc", "sector", "one two three", 1, embedding=(1.0, 0.0))
+    index.add_document(Document("doc", "Document", "sector"), [chunk])
+    result = Isthmus(index).query(
+        "one", query_vector=(1.0, 0.0), global_hits=(SearchHit(chunk, 0.9, 1),),
+        evidence_budget=1, evidence_token_count=lambda chunks: sum(len(c.content.split()) for c in chunks),
+    )
+    assert result.context[0].content == "one"
+    assert provider.inputs == ["one"]
+    assert result.context[0].embedding == (1.0, 0.0)
+
+
+def test_opt_in_long_query_segments_query_and_requirements_and_keeps_lexical_text():
+    class TokenProvider:
+        max_input_tokens = 4
+
+        def __init__(self):
+            self.inputs = []
+
+        def count_tokens(self, text):
+            return len(text.split())
+
+        def embed(self, text):
+            self.inputs.append(text)
+            return (0.0, 1.0) if "tailneedle" in text else (1.0, 0.0)
+
+    class RecordingIndex(InMemoryIndex):
+        def search_hybrid(self, query, *args, **kwargs):
+            self.lexical_query = query
+            return super().search_hybrid(query, *args, **kwargs)
+
+    provider = TokenProvider()
+    index = RecordingIndex(provider)
+    index.add_document(Document("doc", "Document", "sector"), [
+        Chunk("head", "doc", "sector", "head", 1, embedding=(1.0, 0.0)),
+        Chunk("tail", "doc", "sector", "tailneedle", 2, embedding=(0.0, 1.0)),
+    ])
+    text = "head alpha beta gamma delta epsilon exceptions tailneedle"
+    with pytest.raises(ValueError, match="exceeding the provider limit"):
+        Isthmus(index).query(text)
+
+    provider.inputs.clear()
+    result = Isthmus(index, PipelineConfig(long_query_strategy="segment")).query(text)
+
+    assert index.lexical_query == text
+    assert all(provider.count_tokens(item) <= provider.max_input_tokens for item in provider.inputs)
+    assert any("tailneedle" in item for item in provider.inputs)
+    assert any("Exceptions and qualifications" in item for item in provider.inputs)
+    assert {hit.chunk.id for hit in result.global_hits} == {"head", "tail"}
+
+
+def test_opt_in_long_query_preserves_short_query_embedding_calls():
+    class TokenProvider(CountingEmbeddingProvider):
+        max_input_tokens = 4
+
+        def count_tokens(self, text):
+            return len(text.split())
+
+    provider = TokenProvider()
+    index = InMemoryIndex(provider)
+    index.add_document(Document("doc", "Document", "sector"), [
+        Chunk("one", "doc", "sector", "policy", 1, embedding=(1.0, 0.0))
+    ])
+    Isthmus(index, PipelineConfig(long_query_strategy="segment")).query("policy")
+    assert provider.calls == 1
+
+
+def test_segmented_long_queries_require_a_token_aware_provider():
+    pipeline = Isthmus(InMemoryIndex(CountingEmbeddingProvider()), PipelineConfig(long_query_strategy="segment"))
+    with pytest.raises(ValueError, match="token-aware"):
+        pipeline.query("policy")
+
+
+def test_segmented_vector_search_fuses_each_segment_and_caps_work():
+    class TokenProvider:
+        max_input_tokens = 1
+
+        def count_tokens(self, text):
+            return len(text.split())
+
+        def embed(self, text):
+            return (0.0, 1.0) if text == "tail" else (1.0, 0.0)
+
+    class RecordingIndex(InMemoryIndex):
+        def __init__(self, provider):
+            super().__init__(provider)
+            self.searched_vectors = []
+
+        def search_by_vector(self, query_vector, limit=30):
+            self.searched_vectors.append(query_vector)
+            return super().search_by_vector(query_vector, limit)
+
+    index = RecordingIndex(TokenProvider())
+    index.add_document(Document("doc", "Document", "sector"), [
+        Chunk("a", "doc", "sector", "head", 1, embedding=(1.0, 0.0)),
+        Chunk("b", "doc", "sector", "tail", 2, embedding=(0.0, 1.0)),
+    ])
+    pipeline = Isthmus(index, PipelineConfig(long_query_strategy="segment", retrieval_mode="vector", global_top_k=1))
+    result = pipeline.query("head tail")
+    assert result.global_hits[0].chunk.id == "a"
+    assert index.searched_vectors == [(1.0, 0.0), (0.0, 1.0)]
+    with pytest.raises(ValueError, match="limit of 8"):
+        pipeline.query(" ".join(["head"] * 9))
+
+
+def test_pipeline_defaults_to_hybrid_retrieval_and_keeps_vector_mode_available():
+    """Verify that lexical candidates affect default search but not vector mode."""
+    index = InMemoryIndex(CountingEmbeddingProvider())
+    index.add_document(
+        Document("a", "General", "sector"),
+        [
+            Chunk(
+                "z-general",
+                "a",
+                "sector",
+                "unrelated material",
+                1,
+                embedding=(1.0, 0.0),
+            )
+        ],
+    )
+    index.add_document(
+        Document("z", "Specific", "sector"),
+        [
+            Chunk(
+                "a-lexical",
+                "z",
+                "sector",
+                "needle subject",
+                1,
+                embedding=(0.0, 1.0),
+            )
+        ],
+    )
+
+    hybrid = Isthmus(index, PipelineConfig(global_top_k=1)).query("needle subject")
+    vector = Isthmus(
+        index,
+        PipelineConfig(global_top_k=1, retrieval_mode="vector"),
+    ).query("needle subject")
+
+    assert hybrid.global_hits[0].chunk.id == "a-lexical"
+    assert vector.global_hits[0].chunk.id == "z-general"
 
 
 def test_pipeline_uses_llm_sector_choice_alongside_semantic_scores():
@@ -229,3 +401,69 @@ def test_context_budget_prioritizes_unique_requirement_evidence():
         plan, lambda chunk: scores[chunk.id],
     )
     assert tuple(chunk.id for chunk in context) == ("main", "exception")
+
+
+def test_context_selection_can_normalize_marginal_gain_by_token_cost():
+    """Choose broader evidence coverage when marginal gain is normalized by tokens."""
+    index = InMemoryIndex(CountingEmbeddingProvider())
+    chunks = [
+        Chunk("large", "doc", "sector", "large evidence", 1, token_count=900),
+        Chunk("small-main", "doc", "sector", "main evidence", 2, token_count=200),
+        Chunk("small-exception", "doc", "sector", "exception evidence", 3, token_count=100),
+    ]
+    index.add_document(Document("doc", "Document", "sector"), chunks)
+    package = EvidencePackage(
+        "doc",
+        (),
+        (),
+        tuple(chunk.id for chunk in chunks),
+        {},
+        (),
+        (),
+        frozenset(),
+        0,
+        "",
+    )
+    plan = QueryPlan(
+        "question",
+        "factual",
+        (
+            QueryRequirement("main", "main", frozenset({"main"})),
+            QueryRequirement("exceptions", "exception", frozenset({"exception"})),
+        ),
+        False,
+        False,
+    )
+    scores = {
+        "large": {"main": 0.30},
+        "small-main": {"main": 0.20},
+        "small-exception": {"exceptions": 0.15},
+    }
+
+    standard = Isthmus(
+        index,
+        PipelineConfig(global_token_budget=900),
+    )._assemble_context(
+        ("doc",),
+        [package],
+        plan,
+        lambda chunk: scores[chunk.id],
+    )
+    token_normalized = Isthmus(
+        index,
+        PipelineConfig(
+            global_token_budget=900,
+            context_selection_policy="marginal_gain_per_token",
+        ),
+    )._assemble_context(
+        ("doc",),
+        [package],
+        plan,
+        lambda chunk: scores[chunk.id],
+    )
+
+    assert tuple(chunk.id for chunk in standard) == ("large",)
+    assert tuple(chunk.id for chunk in token_normalized) == (
+        "small-main",
+        "small-exception",
+    )

@@ -14,12 +14,13 @@ from isthmus.selection import LLMSectorSelector, rerank_documents
 
 def package(document_id, score, supported, sections=()):
     """Build and return the evidence package used by the selection test."""
+    chunk_id = f"{document_id}-chunk"
     return EvidencePackage(
         document_id=document_id,
         seed_chunk_ids=(),
-        visited_chunk_ids=(),
-        included_chunk_ids=(),
-        similarities={f"{document_id}-chunk": score},
+        visited_chunk_ids=(chunk_id,),
+        included_chunk_ids=(chunk_id,),
+        similarities={chunk_id: score},
         paths=(),
         relationship_types_followed=(),
         supported_requirements=frozenset(supported),
@@ -57,8 +58,8 @@ def test_llm_sector_selector_uses_query_scores_and_heuristic_shortlist():
     assert selected == ("legal",)
     assert payload["query"] == "contract termination"
     assert payload["sectors"] == [
-        {"id": "finance", "semantic_score": 0.62, "heuristic_selected": False},
-        {"id": "legal", "semantic_score": 0.81, "heuristic_selected": True},
+        {"id": "finance", "retrieval_score": 0.62, "heuristic_selected": False},
+        {"id": "legal", "retrieval_score": 0.81, "heuristic_selected": True},
     ]
 
 
@@ -153,6 +154,23 @@ def test_fixed_target_policy_can_be_compared_with_marginal_policy():
     assert selected == ("a", "b")
 
 
+def test_retrieval_rank_policy_preserves_candidate_order():
+    """Choose candidates in retrieval order even when their package scores differ."""
+    evidence = [
+        package("first-candidate", 0.1, {"main"}),
+        package("second-candidate", 0.95, {"main"}),
+    ]
+
+    selected, _ = rerank_documents(
+        evidence,
+        plan(("main",)),
+        max_documents=1,
+        selection_policy="retrieval_rank",
+    )
+
+    assert selected == ("first-candidate",)
+
+
 def test_unique_exception_evidence_outranks_a_redundant_document():
     """Verify that unique exception evidence outranks a redundant document."""
     selected, _ = rerank_documents(
@@ -199,6 +217,28 @@ def test_near_ties_use_score_then_id_not_input_order():
     evidence = [package("z", 0.9, {"main"}), package("a", 0.9, {"main"})]
     assert rerank_documents(evidence, plan(("main",)), target_documents=1)[0] == ("a",)
     assert rerank_documents(list(reversed(evidence)), plan(("main",)), target_documents=1)[0] == ("a",)
+
+
+def test_document_relevance_ignores_traversal_only_chunks():
+    """Rank documents by included evidence rather than excluded navigation chunks."""
+    traversal_biased = replace(
+        package("a", 0.9, {"main"}),
+        visited_chunk_ids=("navigation", "evidence-a"),
+        included_chunk_ids=("evidence-a",),
+        similarities={"navigation": 0.99, "evidence-a": 0.2},
+    )
+    evidence_relevant = package("b", 0.8, {"main"})
+
+    selected, assessments = rerank_documents(
+        [traversal_biased, evidence_relevant],
+        plan(("main",)),
+        target_documents=1,
+        max_documents=1,
+    )
+
+    assert selected == ("b",)
+    relevance = {item.document_id: item.relevance_score for item in assessments}
+    assert relevance == {"a": pytest.approx(0.2), "b": pytest.approx(0.8)}
 
 
 def test_marginal_partial_coverage_is_selected_before_complete_evidence():

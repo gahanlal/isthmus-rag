@@ -31,6 +31,8 @@ class TraversalConfig:
     max_tokens_per_document: int = 1800
     include_threshold: float = 0.62
     qualifies_threshold: float = 0.42
+    use_qualifies: bool = True
+    follow_qualifiers_without_intent: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,7 +83,10 @@ class AdaptiveGraphRetriever:
         document_chunks = self.chunks_by_document.get(document_id, {})
         seeds = []
         seen_seeds: set[str] = set()
-        for hit in sorted(seed_hits, key=lambda item: (-item.similarity, item.rank)):
+        for hit in sorted(
+            seed_hits,
+            key=lambda item: (item.rank, -item.similarity, item.chunk.id),
+        ):
             chunk_id = hit.chunk.id
             if (
                 chunk_id in document_chunks
@@ -123,7 +128,9 @@ class AdaptiveGraphRetriever:
         followed: list[RelationshipType] = []
         visited_set: set[str] = set()
         included_set: set[str] = set()
-        expanded_states: set[tuple[str, RelationshipType | None, bool, str]] = set()
+        expanded_states: set[
+            tuple[str, RelationshipType | None, bool, str, int]
+        ] = set()
         direction_counts = {
             seed: {RelationshipType.PREVIOUS: 0, RelationshipType.NEXT: 0}
             for seed in seeds
@@ -156,6 +163,7 @@ class AdaptiveGraphRetriever:
                 state.direction,
                 reached_by_qualifies,
                 state.seed_chunk_id,
+                state.low_similarity_streak,
             )
             if state_key in expanded_states:
                 continue
@@ -170,7 +178,7 @@ class AdaptiveGraphRetriever:
                 visited.append(state.chunk_id)
             supports_requirement = any(score >= SUFFICIENT for score in scores_for(chunk).values())
             qualifying_evidence = (
-                query_plan.asks_exceptions
+                (query_plan.asks_exceptions or self.config.follow_qualifiers_without_intent)
                 and reached_by_qualifies
                 and score >= self.config.qualifies_threshold
             )
@@ -214,7 +222,7 @@ class AdaptiveGraphRetriever:
                 low_streak = 0 if next_score >= self.config.include_threshold else state.low_similarity_streak + 1
                 if is_qualifies:
                     can_traverse = (
-                        query_plan.asks_exceptions
+                        (query_plan.asks_exceptions or self.config.follow_qualifiers_without_intent)
                         and next_score >= self.config.qualifies_threshold
                     )
                 else:
@@ -273,7 +281,9 @@ class AdaptiveGraphRetriever:
     def _eligible_relationships(self, query_plan: QueryPlan) -> set[RelationshipType]:
         """Choose sequential edges and exception qualifiers allowed by the query."""
         relationships = {RelationshipType.PREVIOUS, RelationshipType.NEXT}
-        if query_plan.asks_exceptions:
+        if self.config.use_qualifies and (
+            query_plan.asks_exceptions or self.config.follow_qualifiers_without_intent
+        ):
             relationships.add(RelationshipType.QUALIFIES)
         return relationships
 

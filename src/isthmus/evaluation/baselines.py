@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from time import perf_counter
 from typing import Callable
 
-from isthmus.graph import AdaptiveGraphRetriever
+from isthmus.graph import AdaptiveGraphRetriever, TraversalConfig
 from isthmus.index import InMemoryIndex
 from isthmus.models import Chunk, EvidencePackage, QueryPlan, SearchHit
 from isthmus.pipeline import Isthmus, PipelineConfig
@@ -24,6 +24,9 @@ BASELINE_NAMES = (
     "C: adaptive graph",
     "D: sector + graph",
     "E: document reranking",
+    "F: hybrid BM25 + vector",
+    "G: single-seed BFS",
+    "H: multi-seed BFS without QUALIFIES",
 )
 
 
@@ -33,6 +36,7 @@ class BaselineResult:
     chunks: tuple[Chunk, ...]
     document_ids: tuple[str, ...]
     latency_ms: float
+    stage_latency_ms: dict[str, float] = field(default_factory=dict)
 
 
 def run_baselines(
@@ -41,13 +45,20 @@ def run_baselines(
     config: PipelineConfig | None = None,
     pipeline: Isthmus | None = None,
 ) -> tuple[BaselineResult, ...]:
-    """Run top-k, window, graph, sector-routing, and document-selection retrieval baselines."""
+    """Run dense, hybrid, graph, sector-routing, and document-selection baselines."""
     config = config or PipelineConfig()
     pipeline = pipeline or Isthmus(index, config)
-    shared_started = perf_counter()
+    embedding_started = perf_counter()
     query_vector = index.embed_query(query)
+    query_embedding_ms = (perf_counter() - embedding_started) * 1000
+    dense_search_started = perf_counter()
     hits = index.search_by_vector(query_vector, limit=config.global_top_k)
-    shared_latency_ms = (perf_counter() - shared_started) * 1000
+    dense_search_ms = (perf_counter() - dense_search_started) * 1000
+    shared_latency_ms = query_embedding_ms + dense_search_ms
+    shared_stage_latency_ms = {
+        "query_embedding_ms": query_embedding_ms,
+        "dense_search_ms": dense_search_ms,
+    }
 
     results = []
 
@@ -56,8 +67,17 @@ def run_baselines(
         chunks: tuple[Chunk, ...],
         started: float,
         extra_latency_ms: float = 0.0,
+        stage_latency_ms: dict[str, float] | None = None,
+        local_stage_name: str | None = None,
     ) -> None:
         """Record one baseline?s context, document IDs, and shared-plus-local latency."""
+        local_latency_ms = (perf_counter() - started) * 1000
+        measured_stages = {
+            **shared_stage_latency_ms,
+            **(stage_latency_ms or {}),
+        }
+        if local_stage_name:
+            measured_stages[local_stage_name] = local_latency_ms
         results.append(
             BaselineResult(
                 name=name,
@@ -66,17 +86,39 @@ def run_baselines(
                 latency_ms=(
                     shared_latency_ms
                     + extra_latency_ms
-                    + (perf_counter() - started) * 1000
+                    + local_latency_ms
                 ),
+                stage_latency_ms=measured_stages,
             )
         )
 
     started = perf_counter()
     add_result("A: top-k", tuple(hit.chunk for hit in hits), started)
 
+    hybrid_started = perf_counter()
+    hybrid_hits = index.search_hybrid(
+        query,
+        limit=config.global_top_k,
+        query_vector=query_vector,
+        dense_hits=hits,
+    )
+    hybrid_search_ms = (perf_counter() - hybrid_started) * 1000
+    add_result(
+        "F: hybrid BM25 + vector",
+        tuple(hit.chunk for hit in hybrid_hits),
+        hybrid_started,
+        stage_latency_ms={"hybrid_fusion_ms": hybrid_search_ms},
+        local_stage_name="hybrid_fusion_ms",
+    )
+
     started = perf_counter()
     fixed_window = _fixed_window(index, hits)
-    add_result("B: fixed window", fixed_window, started)
+    add_result(
+        "B: fixed window",
+        fixed_window,
+        started,
+        local_stage_name="fixed_window_expansion_ms",
+    )
 
     plan = understand_query(query)
     sector_scores = score_sectors(hits)
@@ -98,12 +140,7 @@ def run_baselines(
     )
 
     graph_started = perf_counter()
-    retriever = AdaptiveGraphRetriever(
-        chunks=index.chunks.values(),
-        relationships=index.relationships,
-        similarity=index.similarity,
-        config=config.traversal,
-    )
+    retriever = pipeline._get_graph_retriever()
     graph_setup_ms = (perf_counter() - graph_started) * 1000
     seed_groups = _group_hits(hits)
     graph_similarity = lambda _query, chunk: index.similarity_to_vector(
@@ -125,7 +162,8 @@ def run_baselines(
         "C: adaptive graph",
         adaptive_chunks,
         started,
-        graph_setup_ms,
+        stage_latency_ms={"graph_setup_ms": graph_setup_ms},
+        local_stage_name="graph_expansion_ms",
     )
 
     started = perf_counter()
@@ -142,20 +180,77 @@ def run_baselines(
         "D: sector + graph",
         routed_chunks,
         started,
-        graph_setup_ms,
+        stage_latency_ms={"graph_setup_ms": graph_setup_ms},
+        local_stage_name="graph_expansion_ms",
     )
 
     started = perf_counter()
+    single_seed_chunks = _expand(
+        retriever,
+        plan,
+        unfiltered_documents,
+        seed_groups,
+        {},
+        graph_similarity,
+        index,
+        traversal_config=replace(
+            config.traversal,
+            max_seeds_per_document=1,
+            use_qualifies=False,
+        ),
+    )
+    add_result(
+        "G: single-seed BFS",
+        single_seed_chunks,
+        started,
+        stage_latency_ms={"graph_setup_ms": graph_setup_ms},
+        local_stage_name="graph_expansion_ms",
+    )
+
+    started = perf_counter()
+    multi_seed_chunks = _expand(
+        retriever,
+        plan,
+        unfiltered_documents,
+        seed_groups,
+        {},
+        graph_similarity,
+        index,
+        traversal_config=replace(config.traversal, use_qualifies=False),
+    )
+    add_result(
+        "H: multi-seed BFS without QUALIFIES",
+        multi_seed_chunks,
+        started,
+        stage_latency_ms={"graph_setup_ms": graph_setup_ms},
+        local_stage_name="graph_expansion_ms",
+    )
+
+    started = perf_counter()
+    pipeline_hits = (
+        hybrid_hits
+        if pipeline.config.retrieval_mode == "hybrid"
+        else hits
+    )
     final_result = pipeline.query(
         query,
         query_vector=query_vector,
-        global_hits=hits,
+        global_hits=pipeline_hits,
     )
     add_result(
         "E: document reranking",
         final_result.context,
         started,
-        graph_setup_ms,
+        hybrid_search_ms if pipeline.config.retrieval_mode == "hybrid" else 0,
+        stage_latency_ms={
+            "graph_setup_ms": graph_setup_ms,
+            **(
+                {"hybrid_fusion_ms": hybrid_search_ms}
+                if pipeline.config.retrieval_mode == "hybrid"
+                else {}
+            ),
+        },
+        local_stage_name="pipeline_plan_expansion_selection_ms",
     )
     return tuple(results)
 
@@ -203,21 +298,28 @@ def _expand(
     package_cache: dict[str, EvidencePackage],
     similarity: Callable[[str, Chunk], float],
     index: InMemoryIndex,
+    traversal_config: TraversalConfig | None = None,
 ) -> tuple[Chunk, ...]:
     """Retrieve and cache graph evidence packages for the requested documents."""
     selected = {}
-    for document_id in document_ids:
-        package = package_cache.get(document_id)
-        if package is None:
-            package = retriever.retrieve(
-                document_id,
-                plan,
-                seed_groups.get(document_id, ()),
-                similarity=similarity,
-            )
-            package_cache[document_id] = package
-        for chunk_id in package.included_chunk_ids:
-            selected.setdefault(chunk_id, index.chunks[chunk_id])
+    original_config = retriever.config
+    if traversal_config is not None:
+        retriever.config = traversal_config
+    try:
+        for document_id in document_ids:
+            package = package_cache.get(document_id)
+            if package is None:
+                package = retriever.retrieve(
+                    document_id,
+                    plan,
+                    seed_groups.get(document_id, ()),
+                    similarity=similarity,
+                )
+                package_cache[document_id] = package
+            for chunk_id in package.included_chunk_ids:
+                selected.setdefault(chunk_id, index.chunks[chunk_id])
+    finally:
+        retriever.config = original_config
     return tuple(selected.values())
 
 

@@ -75,9 +75,17 @@ def _summarize(
         "document_f1",
         "chunks_retrieved",
         "context_tokens",
+        "gold_evidence_token_precision",
+        "gold_evidence_token_recall",
+        "gold_evidence_tokens_per_1000_context_tokens",
         "latency_ms",
     )
     summary = {}
+    stages = {
+        stage
+        for row in rows
+        for stage in row.stage_latency_ms
+    }
     for baseline, baseline_rows in by_baseline.items():
         summary[baseline] = {
             field: (
@@ -91,4 +99,11 @@ def _summarize(
             )
             for field in fields
         }
+        for stage in stages:
+            values = [
+                row.stage_latency_ms[stage]
+                for row in baseline_rows
+                if stage in row.stage_latency_ms
+            ]
+            summary[baseline][f"mean_{stage}"] = mean(values) if values else None
     return summary
