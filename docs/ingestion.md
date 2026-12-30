@@ -26,6 +26,17 @@ re-indexing and verify their evidence and chunk boundaries; the distributed
 it must be relabeled against the particular PDFs and index before evaluating
 newly indexed revisions.
 
+Exception links (`QUALIFIES`) are created at indexing time. PDFs indexed before
+page-break linking and "exclusions" detection were added keep their old links;
+re-index them to apply the newer rules.
+
+XLSX, DOCX and PPTX table rows below a header row are stored as
+`{"header": "value"}`. The header is the first row with two distinct values (or
+the first non-blank row), so a table without a header row has its first such row
+treated as one. Previously indexed files keep the old unlabeled rows until they
+are indexed again. Because the file bytes, and so the document ID, are unchanged,
+re-indexing replaces that record; re-check its chunk-level labels.
+
 Chunking normally uses a word limit, which is not the same as a model token
 limit. An embedding provider may additionally expose both `count_tokens(text)`
 and a positive integer `max_input_tokens`. Ingestion then splits text to fit

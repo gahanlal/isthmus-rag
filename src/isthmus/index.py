@@ -61,6 +61,7 @@ class InMemoryIndex:
         chunk_ids = {chunk.id for chunk in chunk_list}
         if any(edge.source_chunk_id not in chunk_ids or edge.target_chunk_id not in chunk_ids for edge in edges):
             raise ValueError("relationship endpoints must belong to the indexed document")
+        self._reject_foreign_chunk_ids(document, chunk_list)
         missing_embeddings = [chunk for chunk in chunk_list if not chunk.embedding]
         generated_embeddings = iter(
             embed_many(
@@ -90,7 +91,7 @@ class InMemoryIndex:
         self.sectors.add(document.sector_id)
         for chunk in prepared_chunks:
             self.chunks[chunk.id] = chunk
-        self.relationships.extend(edges)
+        self._merge_relationships(edges)
         self.version += 1
 
     def add_relationship(self, relationship: Relationship) -> None:
@@ -107,9 +108,27 @@ class InMemoryIndex:
                 raise ValueError("relationship endpoints must be indexed chunks")
             if source.document_id != target.document_id:
                 raise ValueError("relationships cannot cross document boundaries")
-        self.relationships.extend(edges)
+        self._merge_relationships(edges)
         if edges:
             self.version += 1
+
+    def _reject_foreign_chunk_ids(self, document: Document, chunks: list[Chunk]) -> None:
+        """Refuse chunk IDs that already belong to another document."""
+        for chunk in chunks:
+            existing = self.chunks.get(chunk.id)
+            if existing is not None and existing.document_id != document.id:
+                raise ValueError(f"chunk ID {chunk.id} already belongs to document {existing.document_id}")
+
+    def _merge_relationships(self, edges: tuple[Relationship, ...]) -> None:
+        """Append edges, replacing any with the same endpoints and type."""
+        if not edges:
+            return
+        new = {(e.source_chunk_id, e.target_chunk_id, e.relationship_type): e for e in edges}
+        self.relationships = [
+            e for e in self.relationships
+            if (e.source_chunk_id, e.target_chunk_id, e.relationship_type) not in new
+        ]
+        self.relationships.extend(new.values())
 
     def search(self, query: str, limit: int = 30) -> tuple[SearchHit, ...]:
         """Embed a text query and return its nearest indexed chunks."""
@@ -482,6 +501,7 @@ class SQLiteIndex(BackendIndex):
         chunk_ids = {chunk.id for chunk in chunk_list}
         if any(edge.source_chunk_id not in chunk_ids or edge.target_chunk_id not in chunk_ids for edge in edges):
             raise ValueError("relationship endpoints must belong to the indexed document")
+        self._reject_foreign_chunk_ids(document, chunk_list)
         missing = [chunk for chunk in chunk_list if not chunk.embedding]
         generated = iter(
             embed_many(self.embedding_provider, [chunk.content for chunk in missing])
@@ -599,7 +619,7 @@ class SQLiteIndex(BackendIndex):
                     for relationship in edges
                 ),
             )
-        self.relationships.extend(edges)
+        self._merge_relationships(edges)
         self.version += 1
 
     def add_sector(self, sector_id: str) -> None:

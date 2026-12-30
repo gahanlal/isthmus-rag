@@ -8,10 +8,13 @@ from heapq import nlargest, nsmallest
 import json
 from typing import Literal, Protocol
 
+from isthmus.generation import strip_code_fence
 from isthmus.models import (
+    PARTIAL,
     DocumentAssessment,
     EvidencePackage,
     QueryPlan,
+    RelationshipType,
     SearchHit,
 )
 
@@ -66,11 +69,11 @@ class LLMSectorSelector:
             ],
         }
         response = json.loads(
-            self.complete(
+            strip_code_fence(self.complete(
                 _SECTOR_SELECTION_PROMPT
                 + "\n"
                 + json.dumps(payload, ensure_ascii=False)
-            )
+            ))
         )
         if not isinstance(response, dict):
             raise ValueError("sector selector response must be an object")
@@ -126,6 +129,26 @@ def select_sectors(
     return tuple(selected)
 
 
+def diversify_hits(hits: Iterable[SearchHit], limit: int) -> tuple[SearchHit, ...]:
+    """Prefer at most two hits per document, then fill unused slots by rank."""
+    if limit <= 0:
+        return ()
+    ordered = sorted(hits, key=lambda hit: hit.rank)
+    chosen: set[int] = set()
+    counts: dict[str, int] = defaultdict(int)
+    for position, hit in enumerate(ordered):
+        if counts[hit.chunk.document_id] < 2:
+            chosen.add(position)
+            counts[hit.chunk.document_id] += 1
+            if len(chosen) == limit:
+                break
+    for position in range(len(ordered)):
+        if len(chosen) >= limit:
+            break
+        chosen.add(position)
+    return tuple(hit for position, hit in enumerate(ordered) if position in chosen)
+
+
 def discover_documents(
     hits: Iterable[SearchHit],
     selected_sector_ids: Iterable[str],
@@ -153,6 +176,15 @@ def discover_documents(
     return tuple(document_id for _, document_id in ranked[:limit])
 
 
+def _evidence_relevance(package: EvidencePackage, chunk_ids: Iterable[str]) -> float:
+    """Blend the best and the three strongest chunk similarities of a package."""
+    similarities = [package.similarities[chunk_id] for chunk_id in chunk_ids]
+    return (
+        0.65 * max(similarities, default=0.0)
+        + 0.35 * sum(nlargest(3, similarities)) / max(1, min(3, len(similarities)))
+    )
+
+
 def rerank_documents(
     packages: Iterable[EvidencePackage],
     query_plan: QueryPlan,
@@ -163,14 +195,18 @@ def rerank_documents(
         "fixed_target",
         "marginal_coverage",
         "retrieval_rank",
+        "retrieval_evidence",
     ] = "marginal_coverage",
     minimum_marginal_coverage: float = 0.05,
+    relevance_margin: float | None = 0.03,
 ) -> tuple[tuple[str, ...], tuple[DocumentAssessment, ...]]:
     """Select complete document evidence packages after all expansions are ready."""
-    if selection_policy not in {"fixed_target", "marginal_coverage", "retrieval_rank"}:
+    if selection_policy not in {"fixed_target", "marginal_coverage", "retrieval_rank", "retrieval_evidence"}:
         raise ValueError(f"Unknown document selection policy: {selection_policy}")
     if not 0.0 <= minimum_marginal_coverage <= 1.0:
         raise ValueError("minimum_marginal_coverage must be between 0 and 1.")
+    if relevance_margin is not None and not 0.0 <= relevance_margin <= 1.0:
+        raise ValueError("relevance_margin must be between 0 and 1, or None.")
     package_list = list(packages)
     if not package_list:
         return (), ()
@@ -183,17 +219,19 @@ def rerank_documents(
     all_requirements = {requirement.id for requirement in query_plan.requirements}
     relevance = {}
     for package in package_list:
-        evidence_similarities = [
-            package.similarities[chunk_id]
-            for chunk_id in package.included_chunk_ids
-        ]
-        relevance[package.document_id] = (
-            0.65 * max(evidence_similarities, default=0.0)
-            + 0.35 * (
-                sum(nlargest(3, evidence_similarities))
-                / max(1, min(3, len(evidence_similarities)))
-            )
+        # Section headings added for context must not dilute a document's relevance.
+        headings = {
+            path.chunk_ids[-1] for path in package.paths
+            if path.relationship_types[-1] == RelationshipType.PARENT
+        } - set(package.seed_chunk_ids)
+        relevance[package.document_id] = max(
+            _evidence_relevance(package, package.included_chunk_ids),
+            _evidence_relevance(
+                package,
+                [chunk_id for chunk_id in package.included_chunk_ids if chunk_id not in headings],
+            ),
         )
+    best_relevance = max(relevance.values())
 
     selected: list[str] = []
     covered: set[str] = set()
@@ -206,6 +244,8 @@ def rerank_documents(
         ranked_candidates = []
         for document_id in remaining:
             package = package_by_id[document_id]
+            if selection_policy == "retrieval_evidence" and not package.included_chunk_ids:
+                continue
             new_coverage = package.supported_requirements - covered
             package_scores = {
                 requirement: package.requirement_scores.get(
@@ -218,10 +258,19 @@ def rerank_documents(
                 for requirement in all_requirements
             ) / max(1, len(all_requirements))
             score = 0.55 * marginal_coverage + 0.45 * relevance[document_id]
+            if selection_policy == "retrieval_evidence":
+                retrieval_prior = 1.0 / (package_order[document_id] + 1)
+                score = 0.65 * score + 0.35 * retrieval_prior
             if selected and not new_coverage:
                 if (
                     selection_policy == "marginal_coverage"
                     and marginal_coverage < minimum_marginal_coverage
+                    and not (
+                        relevance_margin is not None
+                        and len(selected) < target_documents
+                        and relevance[document_id] >= best_relevance - relevance_margin
+                        and max(package_scores.values(), default=0.0) >= PARTIAL
+                    )
                 ):
                     continue
                 if (
@@ -230,6 +279,12 @@ def rerank_documents(
                         len(selected) >= target_documents
                         or score < minimum_marginal_score
                     )
+                ):
+                    continue
+                if (
+                    selection_policy == "retrieval_evidence"
+                    and len(selected) >= target_documents
+                    and marginal_coverage < minimum_marginal_coverage
                 ):
                     continue
             ranked_candidates.append((score, document_id, new_coverage, marginal_coverage))
@@ -264,17 +319,34 @@ def rerank_documents(
                 f"Selected with relevance {relevance[document_id]:.3f}; "
                 f"added {len(new_coverage)} previously uncovered requirement(s) "
                 f"and {marginal_coverage:.3f} marginal coverage."
+                + (
+                    f" Retrieval-order prior: {1.0 / (package_order[document_id] + 1):.3f}."
+                    if selection_policy == "retrieval_evidence" else ""
+                )
             ),
         )
     for document_id, package in package_by_id.items():
         if document_id in assessments:
             continue
         missing = package.supported_requirements - covered
+        excluded_coverage = len(missing) / max(1, len(all_requirements))
+        excluded_score = 0.45 * relevance[document_id]
+        if selection_policy == "retrieval_evidence":
+            excluded_coverage = sum(
+                max(0.0, package.requirement_scores.get(
+                    requirement, float(requirement in package.supported_requirements)
+                ) - coverage_scores[requirement])
+                for requirement in all_requirements
+            ) / max(1, len(all_requirements))
+            excluded_score = (
+                0.65 * (0.55 * excluded_coverage + 0.45 * relevance[document_id])
+                + 0.35 / (package_order[document_id] + 1)
+            ) if package.included_chunk_ids else 0.0
         assessments[document_id] = DocumentAssessment(
             document_id=document_id,
-            score=0.45 * relevance[document_id],
+            score=excluded_score,
             relevance_score=relevance[document_id],
-            coverage_score=len(missing) / max(1, len(all_requirements)),
+            coverage_score=excluded_coverage,
             supported_requirements=package.supported_requirements,
             selected=False,
             explanation=(

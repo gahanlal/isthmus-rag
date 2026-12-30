@@ -2,9 +2,11 @@
 
 import json
 
+import pytest
+
 from isthmus.coverage import aggregate_coverage, coverage_status, requirement_score, semantic_scores
 from isthmus.models import Chunk, QueryPlan, QueryRequirement
-from isthmus.query import LLMQueryPlanner, understand_query
+from isthmus.query import LLMQueryPlanner, terms, understand_query
 
 
 def test_one_shared_term_is_not_full_requirement_coverage():
@@ -38,6 +40,48 @@ def test_strong_semantic_match_can_support_paraphrased_evidence():
     assert coverage_status(requirement_score(requirement, chunk, 0.95)) == "sufficient"
 
 
+@pytest.mark.parametrize("similarity", [None, 0.5, 0.70, 0.85, 0.92])
+def test_more_lexical_matches_never_lower_a_score(similarity):
+    requirement = QueryRequirement("main", "alpha beta gamma", frozenset({"alpha", "beta", "gamma"}))
+    scores = [
+        requirement_score(requirement, Chunk("c", "doc", "sector", content, 1), similarity)
+        for content in (
+            "other words here", "alpha words here", "alpha beta here", "alpha beta gamma",
+        )
+    ]
+    assert scores == sorted(scores)
+
+
+def test_unrelated_similarity_is_insufficient():
+    requirement = QueryRequirement("main", "population of mars", frozenset({"population", "mars"}))
+    chunk = Chunk("c", "doc", "sector", "Bananas ripen quickly in warm rooms.", 1)
+    assert coverage_status(requirement_score(requirement, chunk, 0.55)) == "insufficient"
+
+
+@pytest.mark.parametrize("query", [
+    "What is the subject of the report?",
+    "What services are provided?",
+    "What are the weather conditions?",
+])
+def test_ordinary_words_do_not_signal_exceptions(query):
+    plan = understand_query(query)
+    assert not plan.asks_exceptions
+    assert terms(query) == plan.requirements[0].terms
+
+
+@pytest.mark.parametrize("query", [
+    "Is the refund subject to approval?",
+    "Is leave granted provided that notice is given?",
+    "Under what conditions are contractors covered?",
+    "Are there any exemptions?",
+    "Is it allowed unless revoked?",
+])
+def test_qualifying_phrases_signal_exceptions(query):
+    plan = understand_query(query)
+    assert plan.asks_exceptions
+    assert {"subject", "provided", "conditions"} <= plan.requirements[-1].terms
+
+
 def test_deterministic_planner_recognizes_waivers():
     """Verify that deterministic planner recognizes waivers."""
     assert understand_query("Can the booking deadline be waived?").asks_exceptions
@@ -67,11 +111,11 @@ def test_deterministic_planner_separates_comparisons_and_explicit_questions():
 def test_optional_model_planner_preserves_query_and_validates_output():
     """Verify that optional model planner preserves query and validates output."""
     query = "Can the booking deadline ever be waived?"
-    planner = LLMQueryPlanner(lambda _: json.dumps({
+    planner = LLMQueryPlanner(lambda _: "```json\n" + json.dumps({
         "intent": "factual",
         "asks_exceptions": True,
         "requirements": [{"id": "main", "description": "booking deadline"}],
-    }))
+    }) + "\n```")
     plan = planner.plan(query)
     assert plan.original_query == query
     assert plan.asks_exceptions

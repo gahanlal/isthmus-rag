@@ -12,7 +12,12 @@ from typing import Protocol
 from anthropic import AnthropicError
 from openai import OpenAI, OpenAIError
 
-from isthmus.generation import AnthropicAnswerProvider, OpenAIAnswerProvider, answer_provider
+from isthmus.generation import (
+    AnthropicAnswerProvider,
+    OpenAIAnswerProvider,
+    answer_provider,
+    strip_code_fence,
+)
 from isthmus.models import QueryPlan, QueryRequirement
 from isthmus.selection import LLMSectorSelector
 
@@ -21,11 +26,18 @@ _STOP_WORDS = {
     "how", "in", "is", "it", "of", "on", "or", "that", "the", "this", "to",
     "was", "what", "when", "where", "which", "who", "why", "with",
 }
-_EXCEPTION_TERMS = {
+_EXCEPTION_CUES = {
     "exception", "exceptions", "except", "unless", "qualification",
-    "qualifications", "condition", "conditions", "provided", "subject",
-    "waive", "waived", "waiver", "exempt", "exemption", "exclusions",
+    "qualifications", "waive", "waived", "waiver", "waivers", "exempt",
+    "exempted", "exemption", "exemptions", "exclusion", "exclusions",
 }
+# Ordinary words that signal a qualifier only inside the phrases below; still matched in evidence.
+_EXCEPTION_TERMS = _EXCEPTION_CUES | {"condition", "conditions", "provided", "subject"}
+_EXCEPTION_PHRASES = re.compile(
+    r"\b(?:special cases|not eligible|does not apply|subject to|provided,? that|"
+    r"on (?:the )?condition that|(?:under|on) (?:what|which|any|certain) (?:conditions|circumstances)|"
+    r"what conditions (?:apply|must))\b"
+)
 logger = logging.getLogger(__name__)
 _SECTOR_SELECTION_SYSTEM_PROMPT = (
     "You are a conservative sector router in a retrieval system. Use only the "
@@ -59,7 +71,7 @@ class LLMQueryPlanner:
             "exceptions. Do not invent facts. Original query: " + json.dumps(query)
         )
         try:
-            data = json.loads(self.complete(prompt))
+            data = json.loads(strip_code_fence(self.complete(prompt)))
             if not isinstance(data, dict):
                 raise ValueError("planner response must be an object")
             intent = data.get("intent")
@@ -174,9 +186,8 @@ def understand_query(query: str) -> QueryPlan:
     """Infer query intent, exception requests, and evidence requirements deterministically."""
     normalized = query.strip()
     lowered = normalized.lower()
-    asks_exceptions = bool(terms(lowered) & _EXCEPTION_TERMS) or bool(
-        re.search(r"\b(?:special cases|not eligible|does not apply)\b", lowered)
-    )
+    asks_exceptions = bool(terms(lowered) & _EXCEPTION_CUES) or bool(_EXCEPTION_PHRASES.search(lowered))
+    qualifier_terms = _EXCEPTION_TERMS if asks_exceptions else frozenset()
     is_multi_part = bool(re.search(r"\b(and|also|compare|versus|vs\.?|while)\b", lowered))
     if any(word in lowered for word in ("compare", "versus", "vs.")):
         intent = "comparative"
@@ -196,10 +207,10 @@ def understand_query(query: str) -> QueryPlan:
             normalized,
             flags=re.IGNORECASE,
         )
-    if len(parts) < 2 or any(not (terms(part) - _EXCEPTION_TERMS) for part in parts):
+    if len(parts) < 2 or any(not (terms(part) - qualifier_terms) for part in parts):
         parts = [normalized]
     requirements = [
-        QueryRequirement("main" if index == 0 else f"part-{index + 1}", part, terms(part) - _EXCEPTION_TERMS)
+        QueryRequirement("main" if index == 0 else f"part-{index + 1}", part, terms(part) - qualifier_terms)
         for index, part in enumerate(parts)
     ]
     if asks_exceptions:

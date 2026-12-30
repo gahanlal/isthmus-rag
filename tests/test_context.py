@@ -22,6 +22,21 @@ def test_budgeted_neighborhood_keeps_top_seed_and_orders_its_neighbors():
     assert count(selected) <= 7
 
 
+def test_seed_first_budget_preserves_multiple_documents_before_neighbors():
+    result = build_demo(FakeEmbeddingProvider()).query("travel")
+    chunks = (
+        Chunk("a1", "a", "sector", "seed a", 1),
+        Chunk("a2", "a", "sector", "neighbor a", 2),
+        Chunk("b1", "b", "sector", "seed b", 1),
+    )
+    result = replace(result, context=chunks, global_hits=(
+        SearchHit(chunks[0], 0.9, 1), SearchHit(chunks[2], 0.8, 2),
+    ))
+    count = lambda items: len(items)
+    assert [c.id for c in budget_neighborhoods(result, 2, count)] == ["a1", "a2"]
+    assert [c.id for c in budget_neighborhoods(result, 2, count, seed_first=True)] == ["a1", "b1"]
+
+
 def test_budget_counts_serialized_cost_and_skips_oversized_chunks():
     result = build_demo(FakeEmbeddingProvider()).query("travel")
     chunks = (

@@ -12,11 +12,14 @@ def budget_neighborhoods(
     result: RetrievalResult,
     budget: int,
     token_count: Callable[[tuple[Chunk, ...]], int],
+    *,
+    seed_first: bool = False,
 ) -> tuple[Chunk, ...]:
     """Keep ranked seed neighborhoods, retaining document order within each group.
 
     The callback must count the complete serialized evidence, including metadata.
-    Only chunks already selected by the pipeline are considered.
+    Only chunks already selected by the pipeline are considered. If seed_first
+    is set, retain one seed per document before other seeds and neighbors.
     """
     if not isinstance(budget, int) or isinstance(budget, bool) or budget < 0:
         raise ValueError("Evidence budget must be non-negative.")
@@ -82,13 +85,23 @@ def budget_neighborhoods(
         else:
             selected[chunk.id] = best
 
+    seed_ids = {seed.id for seed in seeds}
+    if seed_first:
+        first_by_document: dict[str, Chunk] = {}
+        for seed in seeds:
+            first_by_document.setdefault(seed.document_id, seed)
+        first_ids = {seed.id for seed in first_by_document.values()}
+        for seed in (*first_by_document.values(), *(seed for seed in seeds if seed.id not in first_ids)):
+            add_within_budget(seed)
+
     for seed in seeds:
         group = sorted(groups[seed.id], key=lambda chunk: (
             abs(chunk.sequence_number - seed.sequence_number),
             chunk.sequence_number,
         ))
         for chunk in group:
-            add_within_budget(chunk)
+            if not seed_first or chunk.id not in seed_ids:
+                add_within_budget(chunk)
     for chunk in unseeded:
         add_within_budget(chunk)
     return ordered()

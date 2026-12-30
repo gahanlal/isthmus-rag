@@ -65,6 +65,91 @@ def test_pipeline_embeds_query_once_for_search_and_graph_expansion():
     assert embeddings.calls == 1
 
 
+def test_document_first_fills_context_only_from_the_best_hit_documents():
+    class RankedIndex(InMemoryIndex):
+        def search_hybrid(self, query, limit=30, **kwargs):
+            return self.hits[:limit]
+
+    index = RankedIndex(CountingEmbeddingProvider())
+    for document_id in ("a", "b", "c"):
+        index.add_document(Document(document_id, document_id, "sector"), [
+            Chunk(f"{document_id}-{n}", document_id, "sector", "policy text here", n, embedding=(1.0, 0.0))
+            for n in range(3)
+        ])
+    # "c" has two strong hits but its best one ranks after "a" and "b"; "a-2" is outside the top 3.
+    order = ("b-0", "a-0", "c-0", "c-1", "b-1", "a-2")
+    index.hits = tuple(
+        SearchHit(index.chunks[chunk_id], 1.0, rank) for rank, chunk_id in enumerate(order, start=1)
+    )
+    config = PipelineConfig(retrieval_strategy="document_first", target_documents=2, global_top_k=3)
+
+    result = Isthmus(index, config).query(
+        "policy",
+        evidence_budget=6,
+        evidence_token_count=lambda chunks: sum(len(chunk.content.split()) for chunk in chunks),
+    )
+
+    assert result.selected_document_ids == ("b", "a")
+    assert result.candidate_document_ids == ("b", "a")
+    assert [chunk.id for chunk in result.context] == ["b-0", "a-0"]
+    assert [hit.chunk.id for hit in result.global_hits] == ["b-0", "a-0", "b-1"]
+
+
+def test_unknown_retrieval_strategy_is_rejected():
+    index = InMemoryIndex(CountingEmbeddingProvider())
+
+    with pytest.raises(ValueError, match="retrieval strategy"):
+        Isthmus(index, PipelineConfig(retrieval_strategy="other")).query("policy")
+
+
+def test_opt_in_document_diversity_overfetches_and_keeps_original_ranks():
+    class RankedIndex(InMemoryIndex):
+        def search_hybrid(self, query, limit=30, **kwargs):
+            self.search_limit = limit
+            return self.hits[:limit]
+
+    index = RankedIndex(CountingEmbeddingProvider())
+    for doc, count in (("a", 4), ("b", 1), ("c", 1)):
+        index.add_document(Document(doc, doc, "sector"), [
+            Chunk(f"{doc}-{n}", doc, "sector", "policy", n, embedding=(1.0, 0.0))
+            for n in range(count)
+        ])
+    index.hits = tuple(
+        SearchHit(index.chunks[identifier], 1.0, rank, 1.0 - rank / 10)
+        for rank, identifier in enumerate(("a-0", "a-1", "a-2", "a-3", "b-0", "c-0"), 1)
+    )
+    config = PipelineConfig(global_top_k=4, document_diversity=True, sector_threshold=0.0)
+    result = Isthmus(index, config).query("policy")
+    assert index.search_limit == 12
+    assert [hit.rank for hit in result.global_hits] == [1, 2, 5, 6]
+    assert set(result.candidate_document_ids) == {"a", "b", "c"}
+
+    default = Isthmus(index, PipelineConfig(global_top_k=4)).query("policy")
+    assert index.search_limit == 4
+    assert [hit.rank for hit in default.global_hits] == [1, 2, 3, 4]
+
+
+def test_pipeline_seed_first_packing_preserves_another_selected_document():
+    index = InMemoryIndex(CountingEmbeddingProvider())
+    chunks = (
+        Chunk("a1", "a", "sector", "policy alpha", 1, embedding=(1.0, 0.0)),
+        Chunk("a2", "a", "sector", "policy extra", 2, embedding=(1.0, 0.0)),
+        Chunk("b1", "b", "sector", "policy beta", 1, embedding=(1.0, 0.0)),
+    )
+    index.add_document(Document("a", "A", "sector"), chunks[:2])
+    index.add_document(Document("b", "B", "sector"), chunks[2:])
+    hits = tuple(SearchHit(chunk, 1.0, rank) for rank, chunk in enumerate(chunks, 1))
+    result = Isthmus(index, PipelineConfig(
+        document_selection_policy="retrieval_evidence",
+        context_packing_policy="seed_first",
+        target_documents=2,
+    )).query(
+        "policy", global_hits=hits, evidence_budget=2,
+        evidence_token_count=lambda items: len(items),
+    )
+    assert {chunk.document_id for chunk in result.context} == {"a", "b"}
+
+
 def test_query_opt_in_evidence_budget_recomputes_coverage():
     index = InMemoryIndex(CountingEmbeddingProvider())
     index.add_document(Document("doc", "Document", "sector"), [
@@ -177,9 +262,11 @@ def test_segmented_vector_search_fuses_each_segment_and_caps_work():
         def __init__(self, provider):
             super().__init__(provider)
             self.searched_vectors = []
+            self.search_limits = []
 
         def search_by_vector(self, query_vector, limit=30):
             self.searched_vectors.append(query_vector)
+            self.search_limits.append(limit)
             return super().search_by_vector(query_vector, limit)
 
     index = RecordingIndex(TokenProvider())
@@ -191,6 +278,15 @@ def test_segmented_vector_search_fuses_each_segment_and_caps_work():
     result = pipeline.query("head tail")
     assert result.global_hits[0].chunk.id == "a"
     assert index.searched_vectors == [(1.0, 0.0), (0.0, 1.0)]
+    assert index.search_limits == [1, 1]
+    index.searched_vectors.clear()
+    index.search_limits.clear()
+    diverse = Isthmus(index, PipelineConfig(
+        long_query_strategy="segment", retrieval_mode="vector", global_top_k=1,
+        document_diversity=True,
+    ))
+    assert diverse.query("head tail").global_hits[0].chunk.id == "a"
+    assert index.search_limits == [3, 3]
     with pytest.raises(ValueError, match="limit of 8"):
         pipeline.query(" ".join(["head"] * 9))
 

@@ -28,7 +28,7 @@ _QUALIFIER_PATTERN = re.compile(
     r"\b(?:except(?:ion(?:s)?)?|unless|provided\s+that|subject\s+to|"
     r"notwithstanding|does\s+not\s+apply|do\s+not\s+apply|"
     r"exempt(?:ion|ions|ed)?|waiv(?:e|ed|er|ers)|"
-    r"qualif(?:y|ies|ied|ication|ications)|exclud(?:e|es|ed|ing))\b",
+    r"qualif(?:y|ies|ied|ication|ications)|exclud(?:e|es|ed|ing)|exclusions?)\b",
     re.IGNORECASE,
 )
 
@@ -45,7 +45,9 @@ def _qualifies_relationships(chunks: list[Chunk]) -> tuple[Relationship, ...]:
     for position, qualifier in enumerate(chunks):
         if qualifier.chunk_type == "heading":
             continue
-        qualifier_heading = any(
+        # PDF pages are not logical sections, and their only "heading" is the filename.
+        is_pdf = qualifier.chunk_type == "pdf_page"
+        qualifier_heading = not is_pdf and any(
             _QUALIFIER_PATTERN.search(heading) for heading in qualifier.heading_path
         )
         if not qualifier_heading and not _QUALIFIER_PATTERN.search(qualifier.content):
@@ -60,6 +62,7 @@ def _qualifies_relationships(chunks: list[Chunk]) -> tuple[Relationship, ...]:
             and (
                 chunks[index].section_id == qualifier.section_id
                 or qualifier_heading
+                or is_pdf
             )
         ]
         if candidates:
@@ -74,6 +77,7 @@ def _qualifies_relationships(chunks: list[Chunk]) -> tuple[Relationship, ...]:
                 and (
                     chunks[index].section_id == qualifier.section_id
                     or qualifier_heading
+                    or is_pdf
                 )
             ]
             if not following:

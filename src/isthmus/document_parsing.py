@@ -14,6 +14,7 @@ from docx import Document as DocxDocument
 from docx.table import Table
 from docx.text.paragraph import Paragraph
 from openpyxl import load_workbook
+from openpyxl.utils import get_column_letter
 from pptx import Presentation
 
 from isthmus.embeddings import EmbeddingProvider, token_limit
@@ -149,9 +150,9 @@ def _docx_blocks(content: bytes) -> Iterable[_Block]:
             else:
                 yield _Block(text, location, "paragraph", tuple(headings))
         elif isinstance(item, Table):
-            for row_number, row in enumerate(item.rows, start=1):
-                values = [cell.text for cell in row.cells]
-                yield _Block(json.dumps(values, ensure_ascii=False), f"{location}, row {row_number}", "table_row", tuple(headings))
+            rows = [[cell.text for cell in row.cells] for row in item.rows]
+            for row_number, record in enumerate(_table_records(rows), start=1):
+                yield _Block(json.dumps(record, ensure_ascii=False), f"{location}, row {row_number}", "table_row", tuple(headings))
 
 
 def _pptx_blocks(content: bytes) -> Iterable[_Block]:
@@ -162,20 +163,72 @@ def _pptx_blocks(content: bytes) -> Iterable[_Block]:
         for shape_number, shape in enumerate(slide.shapes, start=1):
             location = f"slide {slide_number}, shape {shape_number}"
             if shape.has_table:
-                for row_number, row in enumerate(shape.table.rows, start=1):
-                    yield _Block(json.dumps([cell.text for cell in row.cells], ensure_ascii=False), f"{location}, row {row_number}", "table_row", headings)
+                rows = [[cell.text for cell in row.cells] for row in shape.table.rows]
+                for row_number, record in enumerate(_table_records(rows), start=1):
+                    yield _Block(json.dumps(record, ensure_ascii=False), f"{location}, row {row_number}", "table_row", headings)
             elif shape.has_text_frame and shape.text.strip():
                 yield _Block(shape.text, location, "slide", headings)
 
 
+def _header_row(rows: list[list[str]]) -> int | None:
+    """Find the first row with two distinct values (skipping titles), else the first non-blank row."""
+    for position, row in enumerate(rows):
+        if len({value.strip() for value in row if value.strip()}) >= 2:
+            return position
+    return next((position for position, row in enumerate(rows) if any(value.strip() for value in row)), None)
+
+
+def _header_names(header: list[str], columns: Iterable[str]) -> list[str]:
+    """Name each column, falling back to its label when the header is blank or repeated."""
+    cleaned = [value.strip() for value in header]
+    names: list[str] = []
+    for value, column in zip(cleaned, columns):
+        name = value or column
+        if value and cleaned.count(value) > 1:
+            name = f"{value} ({column})"
+        while name in names:
+            name = f"{name} ({column})"
+        names.append(name)
+    return names
+
+
+def _table_records(rows: list[list[str]]) -> list[list[str] | dict[str, str]]:
+    """Label rows below the header with column names; leave other rows as value lists."""
+    header = _header_row(rows)
+    records: list[list[str] | dict[str, str]] = []
+    for position, row in enumerate(rows):
+        if header is None or position <= header or not any(value.strip() for value in row):
+            records.append(row)
+            continue
+        labels = [f"column {number}" for number in range(1, max(len(row), len(rows[header])) + 1)]
+        padded = rows[header] + [""] * (len(labels) - len(rows[header]))
+        records.append(dict(zip(_header_names(padded, labels), row)))
+    return records
+
+
 def _xlsx_blocks(content: bytes) -> Iterable[_Block]:
-    """Yield non-empty spreadsheet rows with worksheet and row locations."""
+    """Yield non-empty spreadsheet rows, labeled by column header, with worksheet and row locations."""
     workbook = load_workbook(BytesIO(content), read_only=True, data_only=True)
     try:
         for sheet in workbook.worksheets:
+            rows = []
             for row_number, row in enumerate(sheet.iter_rows(), start=1):
-                values = {cell.coordinate: str(cell.value) for cell in row if cell.value is not None}
-                if values:
-                    yield _Block(json.dumps(values, ensure_ascii=False), f"sheet {sheet.title}, row {row_number}", "spreadsheet_row", (sheet.title,))
+                cells = {cell.column: (cell.coordinate, str(cell.value)) for cell in row if cell.value is not None}
+                if cells:
+                    rows.append((row_number, cells))
+            if not rows:
+                continue
+            width = max(max(cells) for _, cells in rows)
+            table = [[cells.get(column, ("", ""))[1] for column in range(1, width + 1)] for _, cells in rows]
+            header = _header_row(table)
+            names = [] if header is None else _header_names(
+                table[header], [get_column_letter(column) for column in range(1, width + 1)]
+            )
+            for position, (row_number, cells) in enumerate(rows):
+                values = {
+                    (names[column - 1] if header is not None and position > header else coordinate): value
+                    for column, (coordinate, value) in cells.items()
+                }
+                yield _Block(json.dumps(values, ensure_ascii=False), f"sheet {sheet.title}, row {row_number}", "spreadsheet_row", (sheet.title,))
     finally:
         workbook.close()

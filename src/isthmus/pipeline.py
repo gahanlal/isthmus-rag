@@ -12,11 +12,20 @@ from isthmus.context import budget_neighborhoods
 from isthmus.embeddings import count_tokens, embed_many, normalize_vector, split_to_token_limit, token_limit
 from isthmus.graph import AdaptiveGraphRetriever, TraversalConfig
 from isthmus.index import InMemoryIndex
-from isthmus.models import Chunk, EvidencePackage, QueryPlan, RetrievalResult, SearchHit
+from isthmus.models import (
+    PARTIAL,
+    Chunk,
+    DocumentAssessment,
+    EvidencePackage,
+    QueryPlan,
+    RetrievalResult,
+    SearchHit,
+)
 from isthmus.query import QueryPlanner, planner_from_environment, understand_query
 from isthmus.selection import (
     SectorSelector,
     discover_documents,
+    diversify_hits,
     rerank_documents,
     score_sectors,
     select_sectors,
@@ -39,8 +48,10 @@ class PipelineConfig:
         "fixed_target",
         "marginal_coverage",
         "retrieval_rank",
+        "retrieval_evidence",
     ] = "marginal_coverage"
     minimum_marginal_coverage: float = 0.05
+    document_relevance_margin: float | None = 0.03
     context_selection_policy: Literal[
         "marginal_gain",
         "marginal_gain_per_token",
@@ -49,6 +60,9 @@ class PipelineConfig:
     traversal: TraversalConfig = TraversalConfig()
     retrieval_mode: Literal["hybrid", "vector"] = "hybrid"
     long_query_strategy: Literal["error", "segment"] = "error"
+    document_diversity: bool = False
+    context_packing_policy: Literal["neighborhood", "seed_first"] = "neighborhood"
+    retrieval_strategy: Literal["graph", "document_first"] = "graph"
 
 
 class Isthmus:
@@ -81,6 +95,8 @@ class Isthmus:
         """Plan a query, retrieve and expand candidates, select evidence, and compute coverage."""
         if (evidence_budget is None) != (evidence_token_count is None):
             raise ValueError("Provide both evidence_budget and evidence_token_count, or neither.")
+        if self.config.retrieval_strategy not in ("graph", "document_first"):
+            raise ValueError(f"Unknown retrieval strategy: {self.config.retrieval_strategy}")
         plan = self.query_planner.plan(text) if self.query_planner else understand_query(text)
         if self.config.long_query_strategy not in ("error", "segment"):
             raise ValueError(f"Unknown long-query strategy: {self.config.long_query_strategy}")
@@ -124,22 +140,28 @@ class Isthmus:
             requirement_vectors[requirement.id], _ = self._embed_segments(requirement.description, budget)
         hits = global_hits
         if hits is None:
-            dense_hits = self._fuse_segment_hits(query_segments, query_vector) if query_segments else None
+            search_limit = self.config.global_top_k * (3 if self.config.document_diversity else 1)
+            dense_hits = self._fuse_segment_hits(query_segments, query_vector, search_limit) if query_segments else None
             if self.config.retrieval_mode == "hybrid":
                 if dense_hits is None:
-                    hits = self.index.search_hybrid(text, limit=self.config.global_top_k, query_vector=query_vector)
+                    hits = self.index.search_hybrid(text, limit=search_limit, query_vector=query_vector)
                 else:
                     hits = self.index.search_hybrid(
-                        text, limit=self.config.global_top_k, query_vector=query_vector, dense_hits=dense_hits
+                        text, limit=search_limit, query_vector=query_vector, dense_hits=dense_hits
                     )
             elif self.config.retrieval_mode == "vector":
                 hits = dense_hits if dense_hits is not None else self.index.search_by_vector(
-                    query_vector, limit=self.config.global_top_k
+                    query_vector, limit=search_limit
                 )
             else:
                 raise ValueError(
                     f"Unknown retrieval mode: {self.config.retrieval_mode}"
                 )
+        if self.config.document_diversity:
+            hits = diversify_hits(hits, self.config.global_top_k)
+        if self.config.retrieval_strategy == "document_first":
+            result = self._document_first(text, plan, hits, query_vector, query_segments, requirement_vectors)
+            return self._apply_budget(result, requirement_vectors, evidence_budget, evidence_token_count)
         sector_scores = score_sectors(hits)
         heuristic_sectors = select_sectors(
             sector_scores,
@@ -195,6 +217,7 @@ class Isthmus:
             max_documents=self.config.max_selected_documents,
             selection_policy=self.config.document_selection_policy,
             minimum_marginal_coverage=self.config.minimum_marginal_coverage,
+            relevance_margin=self.config.document_relevance_margin,
         )
         context = self._assemble_context(selected_documents, packages, plan, requirement_similarity)
         coverage = self._coverage(plan, context, requirement_similarity)
@@ -230,6 +253,7 @@ class Isthmus:
                     max_documents=self.config.max_selected_documents,
                     selection_policy=self.config.document_selection_policy,
                     minimum_marginal_coverage=self.config.minimum_marginal_coverage,
+                    relevance_margin=self.config.document_relevance_margin,
                 )
                 context = self._assemble_context(selected_documents, packages, plan, requirement_similarity)
                 coverage = self._coverage(plan, context, requirement_similarity)
@@ -247,8 +271,112 @@ class Isthmus:
             expansion_order=tuple(expansion_order),
             fallback_used=fallback_used,
         )
+        return self._apply_budget(result, requirement_vectors, evidence_budget, evidence_token_count)
+
+    def _document_first(
+        self,
+        text: str,
+        plan: QueryPlan,
+        hits: tuple[SearchHit, ...],
+        query_vector: tuple[float, ...],
+        query_segments: tuple[tuple[float, ...], ...],
+        requirement_vectors: Mapping[str, tuple[float, ...]],
+    ) -> RetrievalResult:
+        """Choose documents by their best hit, then fill the context only from inside them.
+
+        Sector routing and graph expansion are skipped. The returned global_hits are
+        the within-document ranking, so that budgeting packs chunks in that order.
+        """
+        ordered = sorted(hits, key=lambda hit: hit.rank)
+        documents = tuple(dict.fromkeys(hit.chunk.document_id for hit in ordered))[:self.config.target_documents]
+        # Ranking the whole index is exact but grows with corpus size.
+        limit = len(self.index.chunks)
+        dense = self._fuse_segment_hits(query_segments, query_vector, limit) if query_segments else None
+        if self.config.retrieval_mode == "vector":
+            ranking = dense if dense is not None else self.index.search_by_vector(query_vector, limit=limit)
+        elif self.config.retrieval_mode == "hybrid":
+            ranking = self.index.search_hybrid(text, limit=limit, query_vector=query_vector, dense_hits=dense)
+        else:
+            raise ValueError(f"Unknown retrieval mode: {self.config.retrieval_mode}")
+        chosen = set(documents)
+        inside = tuple(
+            replace(hit, rank=rank)
+            for rank, hit in enumerate(
+                [hit for hit in ranking if hit.chunk.document_id in chosen][:self.config.global_top_k],
+                start=1,
+            )
+        )
+
+        context: list[Chunk] = []
+        used_tokens = 0
+        for hit in inside:
+            if used_tokens + hit.chunk.token_count <= self.config.global_token_budget:
+                context.append(hit.chunk)
+                used_tokens += hit.chunk.token_count
+
+        scorer = lambda chunk: semantic_scores(plan, chunk, requirement_vectors)
+        packages = []
+        assessments = []
+        for position, document_id in enumerate(documents, start=1):
+            found = [hit for hit in inside if hit.chunk.document_id == document_id]
+            ids = tuple(hit.chunk.id for hit in found)
+            scores = aggregate_coverage(plan, tuple(hit.chunk for hit in found), scorer)
+            supported = frozenset(key for key, score in scores.items() if score >= PARTIAL)
+            relevance = max((hit.similarity for hit in found), default=0.0)
+            packages.append(EvidencePackage(
+                document_id=document_id,
+                seed_chunk_ids=ids,
+                visited_chunk_ids=ids,
+                included_chunk_ids=ids,
+                similarities={hit.chunk.id: hit.similarity for hit in found},
+                paths=(),
+                relationship_types_followed=(),
+                supported_requirements=supported,
+                token_count=sum(hit.chunk.token_count for hit in found),
+                explanation="Ranked within a document chosen by its best hit.",
+                requirement_scores=scores,
+            ))
+            assessments.append(DocumentAssessment(
+                document_id=document_id,
+                score=1.0 / position,
+                relevance_score=relevance,
+                coverage_score=sum(scores.values()) / max(1, len(scores)),
+                supported_requirements=supported,
+                selected=True,
+                explanation=f"Best-hit document number {position}.",
+            ))
+        sectors = tuple(dict.fromkeys(hit.chunk.sector_id for hit in inside))
+        return RetrievalResult(
+            query_plan=plan,
+            global_hits=inside,
+            sector_scores=score_sectors(hits),
+            selected_sector_ids=sectors,
+            candidate_document_ids=documents,
+            evidence_packages=tuple(packages),
+            document_assessments=tuple(assessments),
+            selected_document_ids=documents,
+            context=tuple(context),
+            evidence_coverage=self._coverage(plan, tuple(context), scorer),
+            expansion_order=documents,
+        )
+
+    def _apply_budget(
+        self,
+        result: RetrievalResult,
+        requirement_vectors: Mapping[str, tuple[float, ...]],
+        evidence_budget: int | None,
+        evidence_token_count: Callable[[tuple[Chunk, ...]], int] | None,
+    ) -> RetrievalResult:
+        """Trim a result to the caller's serialized evidence budget, when one is given."""
+        plan = result.query_plan
+        requirement_similarity = lambda chunk: semantic_scores(plan, chunk, requirement_vectors)
         if evidence_budget is not None and evidence_token_count is not None:
-            context = budget_neighborhoods(result, evidence_budget, evidence_token_count)
+            if self.config.context_packing_policy not in ("neighborhood", "seed_first"):
+                raise ValueError(f"Unknown context packing policy: {self.config.context_packing_policy}")
+            context = budget_neighborhoods(
+                result, evidence_budget, evidence_token_count,
+                seed_first=self.config.context_packing_policy == "seed_first",
+            )
             clipped = [chunk for chunk in context if not chunk.embedding]
             if clipped:
                 vectors = embed_many(self.index.embedding_provider, [chunk.content for chunk in clipped])
@@ -278,16 +406,16 @@ class Isthmus:
         return average, vectors
 
     def _fuse_segment_hits(
-        self, segments: tuple[tuple[float, ...], ...], query_vector: tuple[float, ...]
+        self, segments: tuple[tuple[float, ...], ...], query_vector: tuple[float, ...], limit: int
     ) -> tuple[SearchHit, ...]:
         scores: dict[str, float] = {}
         chunks: dict[str, Chunk] = {}
         for vector in segments:
-            for hit in self.index.search_by_vector(vector, limit=self.config.global_top_k):
+            for hit in self.index.search_by_vector(vector, limit=limit):
                 chunks[hit.chunk.id] = hit.chunk
                 scores[hit.chunk.id] = scores.get(hit.chunk.id, 0.0) + 1 / (60 + hit.rank)
-        ranked = sorted(scores, key=lambda identifier: (-scores[identifier], identifier))[:self.config.global_top_k]
-        denominator = max(1, self.config.global_top_k - 1)
+        ranked = sorted(scores, key=lambda identifier: (-scores[identifier], identifier))[:limit]
+        denominator = max(1, limit - 1)
         return tuple(
             SearchHit(
                 chunk=chunks[identifier],

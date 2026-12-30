@@ -680,6 +680,275 @@ cost, or a stronger full-document baseline prevents an unconditional win.
 The selection mechanism can plateau before filling the cap; a win at a
 larger cap is not a clean equal-token efficiency result.
 
+### Open-corpus discovery follow-up
+
+The earlier context sweep scoped each query to its known source document.
+`evaluation.evidence_discovery` instead indexes all documents in each sampled
+domain together and starts with question-only hybrid search. The corpus is
+the set of sampled source documents, **not the full original collection**;
+the designated answer document is therefore guaranteed to be in this smaller
+corpus. The existing samples and test splits have already been used, so these
+comparisons are exploratory, not held-out confirmation.
+
+The runner compares hybrid hits, a seed-centered fixed window, the prefix of
+the top retrieved document, default Isthmus, diversified search alone,
+retrieval-aware selection alone, their combination, and that combination
+with seed-first packing. Each uses the same 1,024, 2,048 and 4,096 serialized
+evidence-token caps, but actual token counts can differ. The report includes
+gold-document hits, fully recovered annotated-span recall, full-span-set
+recovery, actual tokens, a fraction of retrieved words outside the gold
+annotations, and question-level paired bootstrap intervals. Unannotated
+words, including text from other documents, are not necessarily irrelevant;
+only the designated document has labels. The privacy questions cluster in
+eight policies and the regulatory pilot in five documents, so question-level
+intervals understate uncertainty about generalization across documents.
+The finance sources are report pages, support sources are notes rather than
+manuals, and FAQ sources contain the question itself.
+
+The new pipeline options remain off by default. Diversification overfetches
+three times the configured hit count, retains at most two hits per document
+on its first pass and fills unused slots in rank order. Document selection
+combines candidate-order priority with relevance and marginal coverage of
+included graph evidence; candidate order already reflects retrieval and
+section heuristics. The seed-first budget policy prioritizes one retrieved
+seed per selected document before other seeds and neighbors. These are
+heuristics, not probabilities or evidence that a structural link is relevant.
+
+Run locally with the previously prepared datasets and MiniLM model:
+
+```powershell
+$env:HF_HUB_OFFLINE = '1'
+$env:TRANSFORMERS_OFFLINE = '1'
+$env:HF_HUB_DISABLE_TELEMETRY = '1'
+py -3.14 -m evaluation.evidence_discovery --domain finance `
+  --report evaluation\results\finance-document-discovery-new.json `
+  --checkpoint evaluation\results\finance-document-discovery-checkpoint.json
+```
+
+Other supported domains are `privacy`, `technical`, `regulatory`, and
+`medical`. No generation or model API calls are made.
+
+#### FinQA development: full split page corpus
+
+The [FinQA development split](https://github.com/czyssrs/FinQA/tree/0f16e2867befa6840783e58be38c9efb9229d742/dataset)
+adds a separate finance experiment: all **299 source pages**, containing
+2,456 chunks, are indexed, and 50 seeded, eligible questions from distinct
+pages are evaluated. Questions are shuffled before retaining one per page,
+so pages with more questions are more likely to enter the sample. This
+development split shares no page names or question IDs with the test split;
+the existing selection heuristics were developed on earlier experiments.
+This is exploratory, not a held-out confirmation. FinQA pages are not full
+annual reports, and only the designated page and annotated spans are labeled.
+
+At a 2,048-token serialized-evidence cap:
+
+| Arm | Gold page in context | Mean fully recovered span recall | All spans | Mean evidence tokens |
+|---|---:|---:|---:|---:|
+| Hybrid | 90% | 61.2% | 50% | 2,038 |
+| Fixed window | 84% | 60.0% | 54% | 2,034 |
+| Default Isthmus | 58% | 57.5% | 56% | 1,295 |
+| Retrieval-aware selection | 80% | 61.5% | 56% | 2,021 |
+| Diversification + retrieval-aware selection | 76% | 60.5% | 54% | 2,020 |
+| Combined + seed-first packing | 80% | 71.5% | 68% | 2,017 |
+
+Raw hybrid found the gold page in its top 30 chunks for 46/50 questions
+and in the top 90 for 49/50. Default candidate selection retained it for
+42/50, but final document selection retained it for only 29/50; the
+retrieval-aware variant retained it for 41/50. The 2,048-token context can
+lose further documents. The combined configuration with seed-first packing
+improved span recall by 14.0
+percentage points versus default (exploratory paired question bootstrap
+95% interval +5.0 to +24.0), but used about 722 more tokens on average.
+Against hybrid, seed-first span recall was +10.3 points (interval +3.0 to
++17.7), while page hit was 10 points lower. These are different metrics,
+not evidence of universally better retrieval or answers. Caps are equal,
+not actual context sizes; results are not a numerical-answer evaluation.
+The [per-case report](../evaluation/results/finqa-dev-full-corpus-discovery.json)
+contains the full configurations and comparisons.
+
+To reproduce, download `dataset/dev.json` from the pinned FinQA revision
+to `data/benchmarks/finqa/dev.json`; the runner verifies its SHA-256. With
+the evaluation dependencies and cached MiniLM model installed:
+
+```powershell
+$env:PYTHONPATH = 'src'
+$env:HF_HUB_OFFLINE = '1'
+$env:TRANSFORMERS_OFFLINE = '1'
+$env:HF_HUB_DISABLE_TELEMETRY = '1'
+py -3.14 -m evaluation.finqa_dev_discovery --sample-size 50 `
+  --report evaluation\results\finqa-dev-discovery-reproduction.json
+```
+
+#### Selection and cross-encoder ablation
+
+The next experiment compares default marginal-coverage selection,
+retrieval-rank selection, retrieval-aware selection, and retrieval-aware
+selection after a local
+[MS MARCO MiniLM cross-encoder](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2)
+reranks the same top 30 hybrid chunks. It also compares hybrid and
+cross-encoder chunk baselines and evaluates seed-first packing at 1,024
+and 2,048 serialized-evidence-token caps. Cross-encoder ranks replace the
+hybrid rank prior; they are not calibrated relevance scores. Query-passage
+pairs are truncated to 256 model tokens.
+
+The finance run reuses the 50 development questions and 299 pages above.
+The [TechQA-RAG-Eval](https://huggingface.co/datasets/nvidia/TechQA-RAG-Eval)
+run samples 50 eligible questions from distinct notes, and indexes all
+496 source notes in the downloaded release, including notes without an
+eligible labeled question (4,236 chunks). These are support notes, not
+technical manuals. Technical labels require one normalized exact answer
+occurrence and measure complete answer-string inclusion, not answer quality.
+The dataset has been used in prior exploratory work.
+
+At the 2,048-token cap:
+
+| Domain / arm | Gold page or note in context | Mean fully recovered span recall | Mean evidence tokens |
+|---|---:|---:|---:|
+| Finance: hybrid | 90% | 61.2% | 2,038 |
+| Finance: default | 58% | 57.5% | 1,295 |
+| Finance: retrieval-aware | 80% | 61.5% | 2,021 |
+| Finance: retrieval-aware + cross-encoder | 78% | 62.5% | 2,013 |
+| Support: hybrid | 92% | 58% | 2,037 |
+| Support: default | 80% | 78% | 1,157 |
+| Support: retrieval-aware | 90% | 74% | 1,869 |
+| Support: retrieval-aware + cross-encoder | 80% | 56% | 1,855 |
+
+On support, cross-encoder reranking reduced retrieval-aware exact-answer
+recovery by 18 points (paired question bootstrap 95% interval -32 to -4);
+the gold note was ranked first by hybrid for 42/50 questions but by the
+cross-encoder for 37/50. On finance, the corresponding change was +1 point
+(interval -9 to +11). At 1,024 tokens, support cross-encoder chunk recall
+was 40% versus hybrid's 56%; finance was 53.2% versus 45.2%, with an
+interval including zero. These are exploratory comparisons across multiple
+arms and budgets; they do not establish that the cross-encoder is generally
+worse or that a different reranker would behave the same way.
+
+Selection and packing also interact: on support at 1,024 tokens,
+retrieval-rank selection with seed-first packing placed the gold note in
+92% of contexts but recovered the complete answer in only 20%. More
+documents in context can consume the budget needed for their answers.
+On this machine, the cross-encoder added a mean 1.59 seconds per finance
+question and 2.87 seconds per support question, measured separately from
+hybrid search and the pipeline; these are not production latency benchmarks.
+Equal caps do not imply equal actual token use. Only the designated source
+is labeled, and no generated-answer or citation quality was tested.
+No default behavior was changed.
+
+The full per-question reports are
+[finance](../evaluation/results/finance-selection-ablation.json) and
+[support](../evaluation/results/technical-selection-ablation.json).
+With the previously prepared datasets and pinned cached models, reproduce
+either run using the offline environment settings above:
+
+```powershell
+py -3.14 -m evaluation.selection_ablation --domain finance `
+  --sample-size 50 --report evaluation\results\finance-selection-reproduction.json
+py -3.14 -m evaluation.selection_ablation --domain technical `
+  --sample-size 50 --report evaluation\results\technical-selection-reproduction.json
+```
+
+#### Two-document target and independent-document follow-up
+
+The selection ablation often kept just one document under the default:
+50/50 finance cases and 47/50 support cases. To test whether retaining a
+second candidate helps without always expanding to three, the
+`retrieval_evidence` policy was run with targets of one, two and three.
+The target controls how many redundant candidates may be retained; it is
+**not a hard maximum**, because candidates with additional supported
+requirements can still be selected. All policies share the same initial
+hybrid hits; neighborhood and seed-first packing are evaluated separately.
+
+The original 50-question finance development sample was reused to explore
+the choice. A follow-up used 50 FinQA test pages excluding the 80 pages from
+the earlier finance discovery sample, and 50 support notes excluding the
+123 distinct notes in the two earlier support discovery samples. All 380
+test pages or 496 support notes were still present in their respective
+search corpora. These datasets and related configurations have already
+been used for exploratory work, so the follow-up is not a clean,
+preregistered held-out test.
+
+At the 2,048-token cap, comparing **seed-first packing on both arms**:
+
+| Sample / policy | Gold document in context | Mean fully recovered span recall | Mean evidence tokens |
+|---|---:|---:|---:|
+| Finance new pages: default | 72% | 72% | 1,337 |
+| Finance new pages: retrieval-aware, target 2 | 82% | 80% | 1,935 |
+| Finance new pages: retrieval-aware, target 3 | 88% | 82% | 2,011 |
+| Support new notes: default | 70% | 68% | 1,001 |
+| Support new notes: retrieval-aware, target 2 | 80% | 74% | 1,552 |
+| Support new notes: retrieval-aware, target 3 | 86% | 76% | 1,843 |
+
+Relative to default with the same packing, the target-2 document-hit
+increase was 10 points in both samples; the exploratory paired
+question-bootstrap 95% interval was 0 to +20 points in each. Span-recall
+changes were +8 points on finance (interval -2 to +18) and +6 on support
+(interval -4 to +16). Target 2 used approximately 598 and 550 more tokens
+per question respectively. At the 1,024-token cap, support target 2
+recovered the complete answer in 54% of cases versus 64% for default,
+despite a higher document hit rate; that -10-point difference has an
+interval from -24 to +4. The document-hit result therefore does not
+establish better evidence retrieval, token efficiency, or generated answers.
+
+The reports contain per-case metrics for all arms and caps:
+[finance development](../evaluation/results/finance-dev-target-sweep.json),
+[finance new pages](../evaluation/results/finance-new-pages-target-sweep.json),
+and [support new notes](../evaluation/results/technical-new-notes-target-sweep.json).
+The same-packing comparisons above can be recomputed from their per-case
+metrics using the existing `paired` helper. To reproduce using cached data
+and models with the offline environment settings above:
+
+```powershell
+py -3.14 -m evaluation.selection_target_sweep --domain finance-dev `
+  --sample-size 50 --report evaluation\results\finance-dev-target-reproduction.json
+py -3.14 -m evaluation.selection_target_sweep --domain finance-test `
+  --exclude-report evaluation\results\finance-document-discovery-exploratory.json `
+  --sample-size 50 --report evaluation\results\finance-test-target-reproduction.json
+py -3.14 -m evaluation.selection_target_sweep --domain technical `
+  --exclude-report evaluation\results\technical-document-discovery-exploratory.json `
+  --exclude-report evaluation\results\technical-selection-ablation.json `
+  --sample-size 50 --report evaluation\results\technical-target-reproduction.json
+```
+
+The tested opt-in settings are
+`PipelineConfig(document_selection_policy="retrieval_evidence", target_documents=2, context_packing_policy="seed_first")`.
+The packing policy applies when an evidence budget and serialized-token
+counter are passed to `query`; default behavior remains unchanged.
+
+#### Document-selection research and next experiments
+
+The main observed bottleneck is **selection after initial retrieval**, not
+just finding more chunks. The above funnel suggests prioritizing:
+
+1. Compare retrieval-rank, retrieval-aware and coverage-based policies at
+   multiple candidate and document limits, recording page recall at each
+   stage and recall after packing. Keep a strong hybrid baseline and compare
+   actual token use as well as common caps.
+2. Test other optional passage cross-encoders on overfetched candidates,
+   then aggregate the strongest passage scores per document. The pilot above
+   reranked only the existing top 30 and did not improve both domains. The
+   [BEIR study](https://arxiv.org/abs/2104.08663) found BM25 robust and
+   reranking strong on average but computationally expensive; neither result
+   establishes a win on these use cases. Report latency and avoid tuning on
+   the final test set.
+3. Test block-level scoring and adaptive selection rather than assuming
+   more documents always help. [Block-level reranking](https://arxiv.org/abs/2501.17039)
+   and [dynamic passage selection](https://arxiv.org/abs/2508.09497) suggest
+   possible approaches; both require validation here, particularly on
+   multi-document questions and hard near-duplicate negatives.
+4. Evaluate complete evidence sets, token cost, page recall, and ultimately
+   cited answer correctness and abstention, using unseen documents and
+   document-level uncertainty estimates when questions share pages.
+
+For another use-case benchmark, [CiteVQA](https://huggingface.co/datasets/opendatalab/CiteVQA)
+offers long PDFs and page/element-level evidence across domains including
+legal and financial documents, with both single- and multi-document cases.
+Its questions are synthesized, some evidence is visual or tabular, and the
+PDFs require a separate download; a text-only pipeline cannot fairly score
+visual cases without additional parsing. The existing
+[ObliQA-MP](https://huggingface.co/datasets/RegNLP/ObliQA-MP) is another
+regulatory multi-passage candidate, but its synthetic and model-derived
+labels require the cautions above.
+
 ### Assistant inspection
 
 Two seeded questions per domain were inspected with permuted A-D arm

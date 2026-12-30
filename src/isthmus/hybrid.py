@@ -5,9 +5,21 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from math import log
+import re
 
 from isthmus.models import Chunk, SearchHit
-from isthmus.query import terms
+from isthmus.query import _STOP_WORDS
+
+_TOKEN_PATTERN = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)+|[a-z0-9]+")
+
+
+def _tokens(text: str) -> list[str]:
+    """Tokenize for BM25, keeping clause numbers and amounts such as 7, 2.5 and 1,000."""
+    return [
+        token.replace(",", "")
+        for token in _TOKEN_PATTERN.findall(text.lower())
+        if token not in _STOP_WORDS and (len(token) > 1 or token.isdigit())
+    ]
 
 
 class BM25HybridSearch:
@@ -19,11 +31,7 @@ class BM25HybridSearch:
         self.postings: dict[str, list[tuple[str, int]]] = defaultdict(list)
         self.lengths: dict[str, int] = {}
         for chunk in self.chunks.values():
-            frequencies = Counter(
-                token
-                for word in chunk.content.lower().split()
-                for token in terms(word)
-            )
+            frequencies = Counter(_tokens(chunk.content))
             self.lengths[chunk.id] = sum(frequencies.values())
             for token, count in frequencies.items():
                 self.postings[token].append((chunk.id, count))
@@ -41,7 +49,7 @@ class BM25HybridSearch:
 
         bm25_scores: dict[str, float] = defaultdict(float)
         corpus_size = len(self.chunks)
-        for token in terms(query):
+        for token in dict.fromkeys(_tokens(query)):
             postings = self.postings.get(token, ())
             if not postings:
                 continue

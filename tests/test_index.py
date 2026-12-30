@@ -4,6 +4,7 @@ import sqlite3
 
 import pytest
 
+from isthmus.hybrid import BM25HybridSearch
 from isthmus.index import InMemoryIndex, SQLiteIndex
 from isthmus.models import (
     Chunk,
@@ -48,6 +49,37 @@ def test_token_aware_provider_rejects_oversized_inputs_before_embedding(tmp_path
     assert not index.documents
     if persistent:
         index.close()
+
+
+@pytest.mark.parametrize("persistent", [False, True])
+def test_duplicate_edges_are_replaced_and_foreign_chunk_ids_rejected(tmp_path, persistent):
+    provider = FixedEmbeddingProvider()
+    index = SQLiteIndex(provider, tmp_path / "edges.db") if persistent else InMemoryIndex(provider)
+    index.add_document(Document("doc", "Document", "sector"), [
+        Chunk("a", "doc", "sector", "first", 1), Chunk("b", "doc", "sector", "second", 2),
+    ])
+    index.add_relationship(Relationship("a", "b", RelationshipType.NEXT))
+    index.add_relationships([Relationship("a", "b", RelationshipType.NEXT, confidence=0.5)] * 2)
+    assert [edge.confidence for edge in index.relationships] == [0.5]
+    with pytest.raises(ValueError, match="already belongs"):
+        index.add_document(Document("other", "Other", "sector"), [Chunk("a", "other", "sector", "x", 1)])
+    assert index.chunks["a"].document_id == "doc"
+    assert "other" not in index.documents
+    if persistent:
+        index.close()
+
+
+def test_hybrid_search_matches_clause_numbers_and_amounts():
+    """Verify that BM25 keeps single-digit clause numbers and comma-grouped amounts."""
+    index = InMemoryIndex(FixedEmbeddingProvider())
+    index.add_document(Document("doc", "Document", "sector"), [
+        Chunk("a", "doc", "sector", "Section 3 covers fees of 500.", 1),
+        Chunk("b", "doc", "sector", "Section 7 covers fees of 1,000.", 2),
+    ])
+
+    search = BM25HybridSearch(index.chunks.values())
+    assert search.rank("Section 7", (), 2)[0].id == "b"
+    assert search.rank("1000", (), 2)[0].id == "b"
 
 
 def test_search_returns_top_k_with_deterministic_ties():

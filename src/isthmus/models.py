@@ -6,6 +6,10 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 
 
+# Lowest requirement score that counts as partial evidence support.
+PARTIAL = 0.35
+
+
 class RelationshipType(StrEnum):
     PREVIOUS = "PREVIOUS"
     NEXT = "NEXT"

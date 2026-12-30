@@ -163,6 +163,12 @@ def answer_provider(protocol: str, model: str, base_url: str | None = None) -> A
     raise ValueError(f"Unsupported answer API protocol: {protocol}")
 
 
+def strip_code_fence(text: str) -> str:
+    """Remove one Markdown code fence surrounding a model's JSON output."""
+    match = re.fullmatch(r"\s*```[\w-]*[ \t]*\r?\n?(.*?)\s*```\s*", text, re.DOTALL)
+    return match.group(1) if match else text
+
+
 def generate_answer(
     result: RetrievalResult,
     documents: dict[str, Document],
@@ -215,7 +221,7 @@ def generate_answer(
         ensure_ascii=False,
     )
     try:
-        response = json.loads(provider.generate(prompt))
+        response = json.loads(strip_code_fence(provider.generate(prompt)))
     except json.JSONDecodeError as error:
         raise ValueError("Answer model returned invalid JSON.") from error
     if not isinstance(response, dict) or not isinstance(response.get("answer"), str):
@@ -223,7 +229,12 @@ def generate_answer(
     answer = response["answer"].strip()
     if not answer:
         raise ValueError("Answer model returned an empty answer.")
-    mentioned = set(re.findall(r"\[([^\[\]]+)\]", answer))
+    mentioned = set()
+    for group in re.findall(r"\[([^\[\]]+)\]", answer):
+        if re.fullmatch(r"\s*S\d+(?:\s*[,;]\s*S\d+)+\s*", group):
+            mentioned.update(re.findall(r"S\d+", group))
+        else:
+            mentioned.add(group)
     valid = {source.id for source in sources}
     unknown = mentioned - valid
     if unknown:
@@ -256,7 +267,7 @@ def generate_answer(
         ensure_ascii=False,
     )
     try:
-        assessment = json.loads(provider.assess(assessment_prompt))
+        assessment = json.loads(strip_code_fence(provider.assess(assessment_prompt)))
     except json.JSONDecodeError as error:
         raise ValueError("Citation assessment returned invalid JSON.") from error
     if not isinstance(assessment, dict) or type(assessment.get("supported")) is not bool:

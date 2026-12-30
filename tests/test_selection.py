@@ -7,9 +7,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from isthmus.models import EvidencePackage, QueryPlan, QueryRequirement
+from isthmus.models import Chunk, EvidencePackage, QueryPlan, QueryRequirement, SearchHit
 from isthmus.query import sector_selector_from_environment
-from isthmus.selection import LLMSectorSelector, rerank_documents
+from isthmus.selection import LLMSectorSelector, diversify_hits, rerank_documents
 
 
 def package(document_id, score, supported, sections=()):
@@ -129,11 +129,22 @@ def test_complete_single_document_is_sufficient():
 def test_marginal_policy_stops_redundant_documents_before_the_target():
     """Verify that marginal policy stops redundant documents before the target."""
     selected, _ = rerank_documents(
-        [package("a", 0.95, {"main"}), package("b", 0.9, {"main"}), package("c", 0.1, {"main"})],
+        [package("a", 0.95, {"main"}), package("b", 0.7, {"main"}), package("c", 0.1, {"main"})],
         plan(("main",)),
         target_documents=3,
     )
     assert selected == ("a",)
+
+
+def test_marginal_policy_keeps_near_best_documents_up_to_the_target():
+    evidence = [
+        package("a", 0.9, {"main"}), package("b", 0.89, {"main"}),
+        package("c", 0.88, {"main"}), package("unsupported", 0.9, set()),
+        package("far", 0.5, {"main"}),
+    ]
+    assert rerank_documents(evidence, plan(("main",)), target_documents=2)[0] == ("a", "b")
+    assert rerank_documents(evidence, plan(("main",)), target_documents=5)[0] == ("a", "b", "c")
+    assert rerank_documents(evidence, plan(("main",)), relevance_margin=None)[0] == ("a",)
 
 
 def test_fixed_target_policy_can_be_compared_with_marginal_policy():
@@ -169,6 +180,41 @@ def test_retrieval_rank_policy_preserves_candidate_order():
     )
 
     assert selected == ("first-candidate",)
+
+
+def test_diverse_hits_limit_repeated_documents_before_filling_remaining_slots():
+    hits = tuple(
+        SearchHit(Chunk(str(rank), doc, "sector", doc, rank), 0.9, rank)
+        for rank, doc in enumerate(("a", "a", "a", "a", "b", "c"), 1)
+    )
+    assert [hit.rank for hit in diversify_hits(hits, 4)] == [1, 2, 5, 6]
+    assert [hit.rank for hit in diversify_hits(hits[:4], 3)] == [1, 2, 3]
+    assert diversify_hits(hits, 0) == ()
+
+
+def test_retrieval_evidence_policy_combines_retrieval_order_and_package_scores():
+    evidence = [
+        package("first", 0.1, {"main"}),
+        package("second", 0.9, {"main"}),
+        package("third", 0.7, {"main"}),
+    ]
+    selected, assessments = rerank_documents(
+        evidence, plan(("main",)), target_documents=2, max_documents=3,
+        selection_policy="retrieval_evidence",
+    )
+    assert selected == ("second", "first")
+    assert [item.document_id for item in assessments if item.selected] == ["first", "second"]
+    assert "retrieval" in assessments[0].explanation.lower()
+    assert assessments[2].score == pytest.approx(0.65 * 0.45 * 0.7 + 0.35 / 3)
+
+
+def test_retrieval_evidence_policy_rejects_empty_packages():
+    empty = replace(package("empty", 0.9, {"main"}), included_chunk_ids=())
+    selected, _ = rerank_documents(
+        [empty, package("useful", 0.5, {"main"})], plan(("main",)),
+        selection_policy="retrieval_evidence",
+    )
+    assert selected == ("useful",)
 
 
 def test_unique_exception_evidence_outranks_a_redundant_document():

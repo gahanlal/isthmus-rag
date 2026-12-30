@@ -45,6 +45,15 @@ def test_generate_answer_resolves_citations_to_retrieved_sources():
     assert provider.assessment_prompt["evidence"][0]["content"] == result.context[0].content
 
 
+def test_generate_answer_accepts_code_fenced_json():
+    pipeline = build_demo(FakeEmbeddingProvider())
+    result = pipeline.query("travel reimbursement")
+    provider = FakeAnswerProvider(
+        '```json\n{"answer": "Travel is reimbursed [S1]."}\n```', '```\n{"supported": true}\n```'
+    )
+    assert generate_answer(result, pipeline.index.documents, provider).text == "Travel is reimbursed [S1]."
+
+
 @pytest.mark.parametrize("assessment", [
     '{"supported": false}', '{"supported": "true"}', '{}', 'not json',
 ])

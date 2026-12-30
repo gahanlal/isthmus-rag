@@ -85,6 +85,35 @@ def test_presentation_and_spreadsheet_locations():
     assert '"B2": "100"' in rows[0].content
 
 
+def test_table_rows_carry_column_headers():
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Sales"
+    for row in (["Annual report"], ["Region", "Total", "Total", None], ["APAC", 1200, 7, "note"]):
+        sheet.append(row)
+    workbook.create_sheet("Empty")
+    workbook.create_sheet("Single").append(["only", "row"])
+    _, rows, _ = parse_document_bytes(_bytes(workbook), "sales.xlsx", "Finance")
+    assert [row.content for row in rows] == [
+        '{"A1": "Annual report"}',
+        '{"A2": "Region", "B2": "Total", "C2": "Total"}',
+        '{"Region": "APAC", "Total (B)": "1200", "Total (C)": "7", "D": "note"}',
+        '{"A1": "only", "B1": "row"}',
+    ]
+
+    document = DocxDocument()
+    table = document.add_table(rows=2, cols=2)
+    for position, value in enumerate(("Region", "Total", "APAC", "1200")):
+        table.cell(*divmod(position, 2)).text = value
+    presentation = Presentation()
+    shape = presentation.slides.add_slide(presentation.slide_layouts[6]).shapes.add_table(2, 2, 0, 0, 100, 100)
+    for position, value in enumerate(("Region", "Total", "APAC", "1200")):
+        shape.table.cell(*divmod(position, 2)).text = value
+    for source, filename in ((document, "sales.docx"), (presentation, "sales.pptx")):
+        _, chunks, _ = parse_document_bytes(_bytes(source), filename, "Finance")
+        assert chunks[-1].content == '{"Region": "APAC", "Total": "1200"}'
+
+
 def test_text_and_unsupported_formats():
     """Verify that text and unsupported formats."""
     _, chunks, _ = parse_document_bytes(b"First paragraph.\n\nSecond paragraph.", "notes.txt", "General")

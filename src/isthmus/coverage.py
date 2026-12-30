@@ -5,12 +5,14 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping
 
 from isthmus.embeddings import normalized_cosine_similarity
-from isthmus.models import Chunk, QueryPlan, QueryRequirement
+from isthmus.models import PARTIAL, Chunk, QueryPlan, QueryRequirement
 from isthmus.query import terms
 
 
 SUFFICIENT = 0.72
-PARTIAL = 0.35
+# Normalized cosine similarity is (cos + 1) / 2, so unrelated text already scores about 0.5.
+SEMANTIC_FLOOR = 0.55
+SEMANTIC_CEILING = 0.80
 
 
 def requirement_score(
@@ -30,16 +32,19 @@ def requirement_score(
         lexical = matches / len(requirement.terms)
     if semantic_similarity is None:
         score = lexical
-    elif requirement.id != "exceptions" and matches == 0 and semantic_similarity >= 0.90 and len(content_terms) >= 3:
-        return semantic_similarity * 0.85
     else:
-        score = 0.65 * semantic_similarity + 0.35 * lexical
-    if requirement.id != "exceptions" and len(requirement.terms) >= 2 and matches == 1:
-        return min(score, PARTIAL)
+        semantic = (semantic_similarity - SEMANTIC_FLOOR) / (SEMANTIC_CEILING - SEMANTIC_FLOOR)
+        score = 0.65 * max(0.0, min(1.0, semantic)) + 0.35 * lexical
     if requirement.id == "exceptions":
         topic_matches = len(topic_terms & content_terms)
         if matches == 0 or topic_matches < min(2, len(topic_terms)) or not topic_terms:
             return min(score, PARTIAL)
+        return score
+    # The caps and the paraphrase floor must never make more lexical matches score lower.
+    if len(requirement.terms) >= 2 and matches <= 1:
+        score = min(score, PARTIAL)
+    if semantic_similarity is not None and semantic_similarity >= 0.90 and len(content_terms) >= 3:
+        score = max(score, semantic_similarity * 0.85)
     return score
 
 

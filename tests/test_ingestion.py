@@ -6,6 +6,7 @@ import pytest
 
 from isthmus import ingestion
 from isthmus.ingestion import _split_text, parse_pdf, parse_pdf_bytes
+from isthmus.models import Chunk
 
 
 def test_pdf_text_split_respects_word_limit_and_preserves_content():
@@ -67,6 +68,29 @@ def test_token_aware_pdf_chunks_preserve_all_content(monkeypatch):
     assert all(provider.count_tokens(chunk.content) <= provider.max_input_tokens for chunk in chunks)
     assert "".join(chunk.content.replace(" ", "") for chunk in chunks) == text.replace(" ", "")
     assert len(relationships) == 2 * (len(chunks) - 1)
+
+
+def test_pdf_exception_links_back_across_pages_and_ignores_filename(monkeypatch):
+    """Verify that a page-top exception qualifies the previous page's rule, not the filename."""
+    pages = ["Employees may claim taxi fares.", "This does not apply to commuting.", "Hotel rates are capped."]
+    monkeypatch.setattr(
+        ingestion, "PdfReader",
+        lambda stream: SimpleNamespace(pages=[SimpleNamespace(extract_text=lambda t=t: t) for t in pages]),
+    )
+    _, chunks, relationships = parse_pdf_bytes(b"pdf", "Policy Exclusions.pdf", "HR")
+
+    qualifies = [(r.source_chunk_id, r.target_chunk_id) for r in relationships if r.relationship_type.value == "QUALIFIES"]
+    assert qualifies == [(chunks[0].id, chunks[1].id)]
+
+
+def test_exclusion_wording_creates_qualifier_link():
+    """Verify that 'exclusions' wording is recognised as a qualification."""
+    chunks = [
+        Chunk("a", "d", "s", "Water damage is covered.", 1),
+        Chunk("b", "d", "s", "Exclusions: flooding.", 2),
+    ]
+
+    assert [(r.source_chunk_id, r.target_chunk_id) for r in ingestion._qualifies_relationships(chunks)] == [("a", "b")]
 
 
 def test_token_limit_too_small_is_reported():

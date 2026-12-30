@@ -187,11 +187,16 @@ retrieval is also available for comparison. Each ranked seed begins a
 breadth-first traversal of nearby chunks. A chunk may be **visited** to reach
 other evidence without being **included** in the answer context. Inclusion
 uses relevance, requirement support and token limits; document relevance is
-scored from included evidence, not traversed-only chunks. The default
-similarity cutoff is 0.62, with a 1,800-token limit per document package.
+scored from included evidence, not traversed-only chunks. A seed's section
+heading is also included when the token limit allows; sibling sections are not
+expanded from it. The default
+similarity cutoff is 0.62, with a limit of 1,800 per document package. That limit
+and the overall context budget (4,500) count whitespace-separated words, not
+model tokens.
 
 The parser can infer `QUALIFIES` links from rules to nearby exception text using
-signals such as “except” or “unless”. Exception questions can follow these
+signals such as “except”, “unless” or “exclusions”. In PDFs the link may cross a
+page break. Exception questions can follow these
 links at a lower 0.42 similarity threshold. The links are heuristic, not
 verified semantic relationships: a 40-edge assistant-reviewed sample found
 obvious false links and did not measure missed links.
@@ -199,7 +204,13 @@ obvious false links and did not measure missed links.
 By default, the selector combines 55% marginal requirement coverage with 45%
 relevance, selecting up to five document packages. After the first choice, it
 can skip a package that adds no supported requirement and has marginal gain
-below 0.05. These scores are internal proxies, not ground-truth evidence labels.
+below 0.05. Such a package is still kept, up to the three-document target, if
+it has at least partial support and its relevance is within 0.03 of the best
+(`document_relevance_margin`; `None` disables this). These scores are internal
+proxies, not ground-truth evidence labels. Coverage treats a normalized cosine
+similarity of 0.55 or lower as no semantic support and 0.80 or higher as full
+support; this range was checked only with MiniLM. Results reported below predate
+this calibration and the margin rule.
 
 Answer generation permits the exact uncited response “Insufficient evidence to
 answer the question.” Otherwise, citations must name retrieved sources and
@@ -208,6 +219,40 @@ still make errors and is not proof of factual support.
 
 <details>
 <summary>Historical evaluations: detailed results and limitations</summary>
+
+## Answer comparison with ordinary RAG
+
+200 questions (50 per domain), answered by GPT-4o-mini with the same prompt and
+evidence budget for every system. Score: correct = 1, partial = 0.5. The
+[Excel workbook](evaluation/results/isthmus-vs-rag.xlsx) has every question with
+each system's answer beside it.
+
+| Domain | Normal (vector) RAG | Hybrid (BM25 + vector) RAG | Isthmus default | Isthmus document-first |
+|---|---:|---:|---:|---:|
+| Finance (FinQA) | 36% | **54%** | 48% | 48% |
+| Contracts (ContractNLI) | 68% | 72% | 72% | 72% |
+| Tech support (TechQA) | 44% | 43% | 44% | **47%** |
+| Medical FAQ (MedQuAD) | 66% | 70% | 70% | 70% |
+| All | 53.5% | **59.8%** | 58.5% | 59.3% |
+
+- Against vector-only RAG, document-first was 5.8 points ahead overall (paired
+  bootstrap 95% interval 1.0 to 10.5). The default was 5 points ahead with an
+  interval reaching zero. No single domain showed a clear difference.
+- **Against hybrid RAG there was no gain** (default -1.2, document-first -0.5
+  points). The advantage over normal RAG is largely explained by hybrid search.
+- The default pipeline used about 16% less evidence than the other systems
+  (1,499 tokens on average), mostly in tech support.
+- Contracts search a single document per question, so Isthmus and hybrid RAG
+  did not differ there.
+
+These are small samples with one answer model; tech and medical answers were
+graded by the same model. To rerun (needs `OPENAI_API_KEY`, the evaluation
+dependencies and the datasets listed below; about 1M input tokens):
+
+```powershell
+$env:PYTHONPATH = 'src;.'
+python -m evaluation.answer_comparison
+```
 
 ## Historical evaluation results
 
@@ -550,6 +595,28 @@ the experimental long-query path with a token-aware embedding provider. It
 retains the full lexical query and rejects inputs needing more than eight
 segments; the default remains `error`. See the
 [validation details](docs/cross-domain-evaluation.md#synthetic-long-query-validation).
+
+For exploratory document discovery, set
+`PipelineConfig(document_diversity=True, document_selection_policy="retrieval_evidence", context_packing_policy="seed_first")`.
+This overfetches hybrid or vector hits, limits repeated documents in the
+shortlist, combines candidate order with expanded evidence scores, and, when
+an evidence budget is supplied, gives selected documents' seeds priority over
+neighbors. These settings are experimental; defaults are unchanged. Supplied
+`global_hits` must themselves contain the desired overfetched pool. They do
+not guarantee the correct document or better answers.
+
+`PipelineConfig(retrieval_strategy="document_first")` takes the
+`target_documents` documents with the best hybrid (or vector) hits and fills the
+context only with the best-ranked chunks inside them. It skips sector routing,
+graph expansion (including linked exceptions and qualifiers), and the document
+and context selection policies. It also ranks the whole index on each query, so
+cost grows with corpus size. It is opt-in; test it on your own documents first.
+In an exploratory held-out check on 150 FinQA test questions (page-level
+corpus, retrieval only), all annotated evidence was recovered within a
+2048-token cap for 61% of questions, against 52% for hybrid and 56% for the
+default pipeline (78%, 61% and 66% at 4096). On 40-question samples it recovered
+less than the default on technical support and medical FAQ data at 2048 tokens,
+and less than hybrid on privacy policies.
 
 **Historical runner warning:** the four-arm comparison script currently
 specifies GPT-4o as its judge. Do not start a new run expecting GPT-4o-mini

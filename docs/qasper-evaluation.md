@@ -106,6 +106,36 @@ small validation sample does not establish an improvement, so no selection
 default was changed. The report records per-question stages, matching and
 intervals; exact normalized text matching remains an imperfect evidence proxy.
 
+### Exploratory document-discovery follow-up
+
+On the same reused 100-question validation sample, I tested overfetching and
+document diversification, retrieval-aware package selection, and seed-first
+packing. The raw gold-paper hit rose from 42% among 30 hybrid hits to 55%
+among 90. After diversification, candidate selection and reranking, however,
+the combined variant retained the paper in only 27% of uncapped selected
+packages. More retrieved candidates did not solve evidence selection.
+
+At independent 800-word caps (not matched actual sizes), default Isthmus
+had 23% gold-paper hit and 9.06% evidence-item recall, averaging 578 words.
+The combined variant with seed-first packing had 27% hit and 6.28% recall,
+averaging 715 words; hybrid had 37% hit and 12.70% recall, averaging 788
+words. The combined variant without seed-first had 25% hit and 6.65% recall.
+Compared with hybrid, the seed-first variant's evidence-recall difference
+was -6.43 percentage points (paired 95% bootstrap interval -12.18 to -1.08).
+These results do not justify enabling the new heuristics by default. Exact
+item matching misses partial evidence, the intervals resample questions
+rather than papers, and this reused validation sample is exploratory.
+These are context measurements, not generated-answer results.
+
+[Exploratory results](../evaluation/results/qasper-document-discovery-validation.json).
+
+```powershell
+py -3.14 -m evaluation.qasper_document_discovery `
+  --database evaluation\results\qasper-minilm-directml.sqlite `
+  --report evaluation\results\qasper-document-discovery-new.json `
+  --checkpoint evaluation\results\qasper-document-discovery-checkpoint.json
+```
+
 ```powershell
 py -3.14 -m evaluation.qasper_funnel `
   --database evaluation\results\qasper-minilm-directml.sqlite `

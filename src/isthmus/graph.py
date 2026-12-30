@@ -150,6 +150,20 @@ class AdaptiveGraphRetriever:
                 )
             return requirement_scores_cache[chunk.id]
         token_count = 0
+        # Each seed's section heading follows all seeds and is never expanded further,
+        # so it cannot fan out to sibling sections.
+        if self.config.max_depth > 0:
+            for seed in seeds:
+                for edge in self.adjacency.get(seed, []):
+                    if edge.relationship_type != RelationshipType.PARENT:
+                        continue
+                    heading = edge.target_chunk_id
+                    path = (seed, heading)
+                    edge_types = (RelationshipType.PARENT,)
+                    queue.append(_State(heading, seed, None, self.config.max_depth, 0, path, edge_types))
+                    paths.append(TraversalPath(chunk_ids=path, relationship_types=edge_types))
+                    if RelationshipType.PARENT not in followed:
+                        followed.append(RelationshipType.PARENT)
 
         while queue and len(visited) < self.config.max_nodes:
             state = queue.popleft()
@@ -187,7 +201,7 @@ class AdaptiveGraphRetriever:
                 or supports_requirement
                 or qualifying_evidence
             )
-            if state.chunk_id in seen_seeds:
+            if state.chunk_id in seen_seeds or state.edge_types[-1:] == (RelationshipType.PARENT,):
                 should_include = True
             if should_include and state.chunk_id not in included_set:
                 if token_count + chunk.token_count <= self.config.max_tokens_per_document:

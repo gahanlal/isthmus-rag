@@ -78,6 +78,23 @@ def test_bidirectional_expansion_and_low_similarity_bridge():
     assert any(path.chunk_ids[-1] == "answer" for path in evidence.paths)
 
 
+def test_seed_section_heading_is_included_without_expanding_siblings():
+    scores = [("heading", 0.1), ("sibling", 0.9), ("seed", 0.95)]
+    edges = [
+        Relationship("seed", "heading", RelationshipType.PARENT),
+        Relationship("heading", "sibling", RelationshipType.CHILD),
+        Relationship("heading", "seed", RelationshipType.CHILD),
+    ]
+    retriever, plan, hits = setup_graph(scores, edges)
+    hits = [SearchHit(retriever.chunks["seed"], 0.95, 1)]
+    evidence = retriever.retrieve("doc", plan, hits)
+    assert evidence.included_chunk_ids == ("heading", "seed")
+    assert "sibling" not in evidence.visited_chunk_ids
+    assert RelationshipType.PARENT in evidence.relationship_types_followed
+    retriever.config = replace(retriever.config, max_tokens_per_document=1)
+    assert retriever.retrieve("doc", plan, hits).included_chunk_ids == ("seed",)
+
+
 def test_multiple_seeds_are_deduplicated_and_cycles_terminate():
     """Verify that multiple seeds are deduplicated and cycles terminate."""
     scores = [("seed", 0.95), ("other", 0.91)]
